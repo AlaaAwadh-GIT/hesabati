@@ -1,5 +1,5 @@
 /* يخلي التطبيقات تفتح بدون إنترنت */
-const V = 'hesabati-v8';
+const V = 'hesabati-v9';
 const FILES = ['./', 'index.html', 'manifest.json', 'lib/sync.js', 'lib/zip.js',
   'sarafa/', 'sarafa/index.html', 'sarafa/core.js', 'sarafa/template.json', 'sarafa/manifest.json',
   'honey/', 'honey/index.html', 'honey/template.json', 'honey/manifest.json',
@@ -24,6 +24,11 @@ self.addEventListener('fetch', e => {
     const opt = { ignoreSearch: true, ignoreVary: true };
     let hit = await c.match(r, opt);
     if (!hit && nav) hit = await c.match(new URL('index.html', u).href, opt);
+    // الصفحات: لو فيه إنترنت نجيب النسخة الجديدة (خلال 3 ثواني)، وإلا نفتح المحفوظة
+    if (nav && hit) {
+      const fresh = await Promise.race([fetch(r).then(res => res && res.ok && !res.redirected ? res : null).catch(() => null), new Promise(ok => setTimeout(() => ok(null), 3000))]);
+      if (fresh) { c.put(r, fresh.clone()); return fresh; }
+    }
     const net = fetch(r).then(res => { if (res && (res.ok || res.type === 'opaque') && !res.redirected) c.put(r, res.clone()); return res; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     const res = await net; if (res) return res;
