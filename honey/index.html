@@ -102,7 +102,7 @@ th{color:var(--mute);font-weight:500;font-size:12px}
 const COLS = ["shipments","expenses","sales","payments"];
 const S = { shipments:[], expenses:[], sales:[], payments:[], settings:{sar:0.2667,kwd:1.4084,fee:1200,traders:[]} };
 const loaded = {};
-let db = null, canWrite = true, view = "summary", detail = null, filters = {q:"",month:""};
+let db = null, canWrite = true, view = "summary", detail = null, more = {}, filters = {q:"",month:""};
 const TABS = [
   ["summary","📊","الملخص"],["shipments","📦","الشحنات"],["expenses","💸","المصروفات"],
   ["sales","🧾","المبيعات"],["payments","💵","التحصيلات"],["traders","👥","التجار"],
@@ -314,8 +314,8 @@ function tradersV(C){
       ${canWrite?`<div class="actions"><button class="btn" data-quick="sales">+ بيع</button><button class="btn ghost" data-quick="payments">+ دفعة</button></div>`:""}
       ${traderCompare(t)}
       ${traderMonthly(t)}
-      <h2 style="margin-top:16px">المبيعات</h2>${t.sales.length?[...t.sales].sort(byDateDesc).map(saleCard).join(""):emptyMsg("لا مبيعات")}
-      <h2>الدفعات</h2>${t.pays.length?[...t.pays].sort(byDateDesc).map(payCard).join(""):emptyMsg("لا دفعات")}`;
+      <h2 style="margin-top:16px">المبيعات</h2>${t.sales.length?cut("sales",[...t.sales].sort(byDateDesc),5).map(saleCard).join("")+moreBtn("sales",t.sales.length,5):emptyMsg("لا مبيعات")}
+      <h2>الدفعات</h2>${t.pays.length?cut("pays",[...t.pays].sort(byDateDesc),5).map(payCard).join("")+moreBtn("pays",t.pays.length,5):emptyMsg("لا دفعات")}`;
   }
   return `<h2>التجار <span class="m">المطلوب ${kwd(C.sum.due)}</span></h2>` +
     (C.traders.length ? C.traders.map(t=>`<div class="card item" data-trader="${esc(t.name)}">
@@ -348,6 +348,9 @@ function traderCompare(t){
     <div class="card"><div class="row"><span class="t">${monthName(pm)} <span class="m">(آخر شهر مكتمل)</span></span>${chgPill(chg(q(pm),q(ppm)))}</div>
       <div class="row m"><span>${kg(q(pm))}</span><span>قبله ${monthName(ppm)} ${kg(q(ppm))}</span></div></div>`;
 }
+/* يعرض أول n عناصر فقط، وزر لعرض الباقي */
+const moreBtn = (key, total, n) => total>n ? `<button class="btn ghost sm" style="width:100%;margin-top:8px" data-more="${key}">${more[key]?"عرض أقل ▲":`عرض الكل (${total}) ▼`}</button>` : "";
+const cut = (key, arr, n) => more[key] ? arr : arr.slice(0,n);
 function traderMonthly(t){
   const by=traderByMonth(t);
   const ks=Object.keys(by).filter(Boolean).sort().reverse();
@@ -355,8 +358,8 @@ function traderMonthly(t){
   if (!ks.length) return "";
   return `<h2 style="margin-top:16px">الكمية شهرياً</h2><div class="tbl"><table>
     <tr><th>الشهر</th><th>الكمية</th><th>مقارنة بالشهر السابق</th><th>المبلغ</th><th>عدد المرات</th></tr>
-    ${ks.map(k=>`<tr><td>${k?monthName(k):"بدون تاريخ"}</td><td><b>${kg(by[k].qty)}</b></td>
-      <td>${k?chgPill(chg(by[k].qty,(by[prevMonth(k)]||{}).qty||0)):"—"}</td><td>${kwd(by[k].total)}</td><td>${by[k].n}</td></tr>`).join("")}</table></div>`;
+    ${cut("months",ks,3).map(k=>`<tr><td>${k?monthName(k):"بدون تاريخ"}</td><td><b>${kg(by[k].qty)}</b></td>
+      <td>${k?chgPill(chg(by[k].qty,(by[prevMonth(k)]||{}).qty||0)):"—"}</td><td>${kwd(by[k].total)}</td><td>${by[k].n}</td></tr>`).join("")}</table></div>${moreBtn("months",ks.length,3)}`;
 }
 function monthlyV(C){
   if (!C.monthly.length) return `<h2>الشهري</h2>`+emptyMsg("لا توجد بيانات بعد");
@@ -584,12 +587,13 @@ async function start(){
 
 /* ---------- events ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-edit],[data-trader],[data-back],[data-close],[data-quick],[data-savesettings],[data-addtrader],[data-deltrader],[data-backup],[data-xlsx],[data-import],#fab,#del");
+  const t = e.target.closest("[data-tab],[data-edit],[data-trader],[data-back],[data-close],[data-quick],[data-savesettings],[data-addtrader],[data-deltrader],[data-backup],[data-xlsx],[data-import],[data-more],#fab,#del");
   if (!t) return;
   if (t.dataset.close!==undefined){ if (e.target===t || t.tagName==="BUTTON") closeModal(); return; }
   if (t.dataset.tab){ view=t.dataset.tab; detail=null; filters={q:"",month:""}; window.scrollTo(0,0); render(); return; }
   if (t.dataset.edit){ openForm(t.dataset.edit, t.dataset.id); return; }
-  if (t.dataset.trader){ detail=t.dataset.trader; window.scrollTo(0,0); render(); return; }
+  if (t.dataset.trader){ detail=t.dataset.trader; more={}; window.scrollTo(0,0); render(); return; }
+  if (t.dataset.more){ more[t.dataset.more]=!more[t.dataset.more]; render(); return; }
   if (t.dataset.back!==undefined){ detail=null; render(); return; }
   if (t.dataset.quick){ openForm(t.dataset.quick, null, {trader:detail}); return; }
   if (t.id==="fab"){ openForm(view); return; }
