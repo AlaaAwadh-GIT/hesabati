@@ -311,7 +311,7 @@ function tradersV(C){
         <div class="stat"><div class="k">الكمية</div><div class="v">${kg(t.qty)}</div></div>
         <div class="stat"><div class="k">ربحي منه</div><div class="v ${sgn(t.profit)}">${usd(t.profit)}</div></div>
       </div>
-      ${canWrite?`<div class="actions"><button class="btn" data-quick="sales">+ بيع</button><button class="btn ghost" data-quick="payments">+ دفعة</button></div>`:""}
+      <div class="actions">${canWrite?`<button class="btn" data-quick="sales">+ بيع</button><button class="btn ghost" data-quick="payments">+ دفعة</button>`:""}<button class="btn ghost" data-stmt>📄 كشف حساب</button></div>
       ${traderMonthly(t)}
       <h2 style="margin-top:16px">المبيعات</h2>${t.sales.length?cut("sales",[...t.sales].sort(byDateDesc),5).map(saleCard).join("")+moreBtn("sales",t.sales.length,5):emptyMsg("لا مبيعات")}
       <h2>الدفعات</h2>${t.pays.length?cut("pays",[...t.pays].sort(byDateDesc),5).map(payCard).join("")+moreBtn("pays",t.pays.length,5):emptyMsg("لا دفعات")}`;
@@ -337,6 +337,56 @@ const chgPill = c => c==null ? `<span class="pill mid">—</span>`
   : c===Infinity ? `<span class="pill good">جديد</span>`
   : Math.abs(c)<0.005 ? `<span class="pill mid">نفس الكمية</span>`
   : `<span class="pill ${c>0?"good":"bad"}">${c>0?"▲ أكثر":"▼ أقل"} <span class="num">${f(Math.abs(c)*100,0)}%</span></span>`;
+/* ---------- كشف حساب للتاجر (صورة يرسلها له) ---------- */
+/* فيه فقط: الكميات والمبالغ، المدفوع منه، والمتبقي عليه — بدون أرباح أو تكاليف أو أكواد شحنات */
+async function traderStatement(t){
+  const rows=[];
+  t.sales.forEach(s=>{ const a=s.totalK||0, cash=s.pay==="مدفوع";
+    rows.push({date:s.date||"", o:0, desc:cash?"شراء (نقداً)":"شراء", qty:num(s.qty)||0, amt:a, paid:cash?a:0}); });
+  t.pays.forEach(p=>rows.push({date:p.date||"", o:1, desc:"دفعة", qty:null, amt:0, paid:num(p.amount)||0}));
+  rows.sort((a,b)=>a.date.localeCompare(b.date)||a.o-b.o);
+  let bal=0; rows.forEach(r=>{ bal+=r.amt-r.paid; r.bal=bal; });
+  const totQty=rows.reduce((a,r)=>a+(r.qty||0),0), totAmt=rows.reduce((a,r)=>a+r.amt,0), totPaid=rows.reduce((a,r)=>a+r.paid,0);
+  const d2=d=>d?d.split("-").reverse().join("/"):"—", n3=v=>f(v,3), FONT='"IBM Plex Sans Arabic",Tahoma,sans-serif';
+  try{ await document.fonts.load(`700 20px ${FONT}`); await document.fonts.load(`400 20px ${FONT}`); }catch(e){}
+  const W=1000, P=40, RH=58, top=340, H=top+RH*(rows.length+1)+120;
+  const cv=document.createElement("canvas"); cv.width=W; cv.height=H; const c=cv.getContext("2d");
+  c.direction="rtl"; c.textBaseline="middle";
+  const txt=(t,x,y,size,col,w=400,al="center")=>{ c.font=`${w} ${size}px ${FONT}`; c.fillStyle=col; c.textAlign=al; c.fillText(t,x,y); };
+  c.fillStyle="#fff"; c.fillRect(0,0,W,H);
+  c.fillStyle="#c98a12"; c.fillRect(0,0,W,150);
+  txt("كشف حساب",W-P,55,40,"#fff",700,"right");
+  txt(t.name,W-P,108,30,"#fff",600,"right");
+  txt("حتى تاريخ "+d2(today()),P,108,22,"#fff8e6",400,"left");
+  // المربعات
+  const box=[["إجمالي الكمية",f(totQty,2)+" كجم"],["إجمالي المشتريات",n3(totAmt)+" د.ك"],["إجمالي المدفوع",n3(totPaid)+" د.ك"],["المتبقي عليه",n3(bal)+" د.ك"]];
+  const bw=(W-2*P-30)/4;
+  box.forEach(([k,v],i)=>{ const x=W-P-(i+1)*bw-i*10, last=i===3;
+    c.fillStyle=last?"#fbefd4":"#f7f3ea"; c.beginPath(); c.roundRect(x,185,bw,120,16); c.fill();
+    if(last){ c.strokeStyle="#c98a12"; c.lineWidth=3; c.stroke(); }
+    txt(k,x+bw/2,222,21,"#7a6d5c",500); txt(v,x+bw/2,268,last?28:25,last?"#9c6a0a":"#2a2116",700); });
+  // الجدول
+  const cols=[["التاريخ",150],["البيان",190],["الكمية (كجم)",130],["المبلغ (د.ك)",150],["المدفوع (د.ك)",150],["الرصيد (د.ك)",150]];
+  const cx=[]; let x=W-P; cols.forEach(([,w])=>{ cx.push(x-w/2); x-=w; });
+  c.fillStyle="#2a2116"; c.fillRect(P,top,W-2*P,RH);
+  cols.forEach(([h],i)=>txt(h,cx[i],top+RH/2,20,"#fff",600));
+  rows.forEach((r,i)=>{ const y=top+RH*(i+1);
+    if(i%2){ c.fillStyle="#faf6ee"; c.fillRect(P,y,W-2*P,RH); }
+    const v=[d2(r.date), r.desc, r.qty!=null?f(r.qty,2):"", r.amt?n3(r.amt):"", r.paid?n3(r.paid):"", n3(r.bal)];
+    v.forEach((s,j)=>txt(s,cx[j],y+RH/2,22,j===4&&r.paid?"#0f7a52":"#2a2116",j===5?600:400)); });
+  const ty=top+RH*(rows.length+1);
+  c.strokeStyle="#e9e0cf"; c.lineWidth=2; c.strokeRect(P,top,W-2*P,ty-top);
+  c.fillStyle="#fbefd4"; c.fillRect(P,ty,W-2*P,RH);
+  const tv=["الإجمالي","",f(totQty,2),n3(totAmt),n3(totPaid),n3(bal)];
+  tv.forEach((s,j)=>txt(s,cx[j],ty+RH/2,22,"#2a2116",700));
+  txt(bal>0.0005?`المتبقي عليكم: ${n3(bal)} د.ك`:bal< -0.0005?`لكم رصيد زائد: ${n3(-bal)} د.ك`:"الحساب مسدد بالكامل ✓",W/2,ty+RH+45,26,bal>0.0005?"#b3261e":"#0f7a52",700);
+  const blob=await new Promise(ok=>cv.toBlob(ok,"image/png"));
+  const name=`كشف حساب - ${t.name} - ${today()}.png`, file=new File([blob],name,{type:"image/png"});
+  try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:"كشف حساب "+t.name}); return; } }
+  catch(e){ if(e && e.name==="AbortError") return; }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000); toast("تم تحميل الكشف");
+}
 /* يعرض أول n عناصر فقط، وزر لعرض الباقي */
 const moreBtn = (key, total, n) => total>n ? `<button class="btn ghost sm" style="width:100%;margin-top:8px" data-more="${key}">${more[key]?"عرض أقل ▲":`عرض الكل (${total}) ▼`}</button>` : "";
 const cut = (key, arr, n) => more[key] ? arr : arr.slice(0,n);
@@ -576,12 +626,13 @@ async function start(){
 
 /* ---------- events ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-edit],[data-trader],[data-back],[data-close],[data-quick],[data-savesettings],[data-addtrader],[data-deltrader],[data-backup],[data-xlsx],[data-import],[data-more],#fab,#del");
+  const t = e.target.closest("[data-tab],[data-edit],[data-trader],[data-back],[data-close],[data-quick],[data-savesettings],[data-addtrader],[data-deltrader],[data-backup],[data-xlsx],[data-import],[data-more],[data-stmt],#fab,#del");
   if (!t) return;
   if (t.dataset.close!==undefined){ if (e.target===t || t.tagName==="BUTTON") closeModal(); return; }
   if (t.dataset.tab){ view=t.dataset.tab; detail=null; filters={q:"",month:""}; window.scrollTo(0,0); render(); return; }
   if (t.dataset.edit){ openForm(t.dataset.edit, t.dataset.id); return; }
   if (t.dataset.trader){ detail=t.dataset.trader; more={}; window.scrollTo(0,0); render(); return; }
+  if (t.dataset.stmt!==undefined){ const tr=compute().traders.find(x=>x.name===detail); if(tr) traderStatement(tr); return; }
   if (t.dataset.more){ more[t.dataset.more]=!more[t.dataset.more]; render(); return; }
   if (t.dataset.back!==undefined){ detail=null; render(); return; }
   if (t.dataset.quick){ openForm(t.dataset.quick, null, {trader:detail}); return; }
