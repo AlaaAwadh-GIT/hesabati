@@ -312,6 +312,7 @@ function tradersV(C){
         <div class="stat"><div class="k">ربحي منه</div><div class="v ${sgn(t.profit)}">${usd(t.profit)}</div></div>
       </div>
       ${canWrite?`<div class="actions"><button class="btn" data-quick="sales">+ بيع</button><button class="btn ghost" data-quick="payments">+ دفعة</button></div>`:""}
+      ${traderMonthly(t)}
       <h2 style="margin-top:16px">المبيعات</h2>${t.sales.length?[...t.sales].sort(byDateDesc).map(saleCard).join(""):emptyMsg("لا مبيعات")}
       <h2>الدفعات</h2>${t.pays.length?[...t.pays].sort(byDateDesc).map(payCard).join(""):emptyMsg("لا دفعات")}`;
   }
@@ -320,6 +321,17 @@ function tradersV(C){
       <div class="row"><span class="t">${esc(t.name)}</span><span class="pill ${t.due>0.005?"bad":t.total?"good":"mid"}">${esc(t.status)}</span></div>
       <div class="row m"><span>مشتريات ${kwd(t.total)}</span><span>عليه ${kwd(t.due)}</span></div></div>`).join("")
       : emptyMsg("لا يوجد تجار. أضفهم من الإعدادات"));
+}
+function traderMonthly(t){
+  const by={};
+  t.sales.forEach(s=>{ const k=s.date?monthKey(s.date):""; const m=by[k]||(by[k]={qty:0,total:0,n:0});
+    m.qty+=num(s.qty)||0; m.total+=s.totalK||0; m.n++; });
+  const ks=Object.keys(by).filter(Boolean).sort().reverse();
+  if (by[""]) ks.push("");
+  if (!ks.length) return "";
+  return `<h2 style="margin-top:16px">الكمية شهرياً</h2><div class="tbl"><table>
+    <tr><th>الشهر</th><th>الكمية</th><th>المبلغ</th><th>عدد المرات</th></tr>
+    ${ks.map(k=>`<tr><td>${k?monthName(k):"بدون تاريخ"}</td><td><b>${kg(by[k].qty)}</b></td><td>${kwd(by[k].total)}</td><td>${by[k].n}</td></tr>`).join("")}</table></div>`;
 }
 function monthlyV(C){
   if (!C.monthly.length) return `<h2>الشهري</h2>`+emptyMsg("لا توجد بيانات بعد");
