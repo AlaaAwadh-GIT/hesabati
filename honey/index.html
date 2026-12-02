@@ -312,6 +312,7 @@ function tradersV(C){
         <div class="stat"><div class="k">ربحي منه</div><div class="v ${sgn(t.profit)}">${usd(t.profit)}</div></div>
       </div>
       ${canWrite?`<div class="actions"><button class="btn" data-quick="sales">+ بيع</button><button class="btn ghost" data-quick="payments">+ دفعة</button></div>`:""}
+      ${traderCompare(t)}
       ${traderMonthly(t)}
       <h2 style="margin-top:16px">المبيعات</h2>${t.sales.length?[...t.sales].sort(byDateDesc).map(saleCard).join(""):emptyMsg("لا مبيعات")}
       <h2>الدفعات</h2>${t.pays.length?[...t.pays].sort(byDateDesc).map(payCard).join(""):emptyMsg("لا دفعات")}`;
@@ -319,19 +320,43 @@ function tradersV(C){
   return `<h2>التجار <span class="m">المطلوب ${kwd(C.sum.due)}</span></h2>` +
     (C.traders.length ? C.traders.map(t=>`<div class="card item" data-trader="${esc(t.name)}">
       <div class="row"><span class="t">${esc(t.name)}</span><span class="pill ${t.due>0.005?"bad":t.total?"good":"mid"}">${esc(t.status)}</span></div>
-      <div class="row m"><span>مشتريات ${kwd(t.total)}</span><span>عليه ${kwd(t.due)}</span></div></div>`).join("")
+      <div class="row m"><span>مشتريات ${kwd(t.total)}</span><span>عليه ${kwd(t.due)}</span></div>
+      ${(()=>{const by=traderByMonth(t),cm=monthKey(today()),a=(by[cm]||{}).qty||0,b=(by[prevMonth(cm)]||{}).qty||0;
+        return (a||b)?`<div class="row m"><span>هذا الشهر ${kg(a)}</span>${chgPill(chg(a,b))}</div>`:"";})()}</div>`).join("")
       : emptyMsg("لا يوجد تجار. أضفهم من الإعدادات"));
 }
-function traderMonthly(t){
+const prevMonth = k => { let [y,m]=k.split("-").map(Number); m--; if(!m){m=12;y--;} return y+"-"+String(m).padStart(2,"0"); };
+function traderByMonth(t){
   const by={};
   t.sales.forEach(s=>{ const k=s.date?monthKey(s.date):""; const m=by[k]||(by[k]={qty:0,total:0,n:0});
     m.qty+=num(s.qty)||0; m.total+=s.totalK||0; m.n++; });
+  return by;
+}
+/* نسبة التغيّر بين كميتين: null لو ما في شي نقارن فيه */
+const chg = (cur, prev) => prev>0 ? (cur-prev)/prev : (cur>0 ? Infinity : null);
+const chgPill = c => c==null ? `<span class="pill mid">—</span>`
+  : c===Infinity ? `<span class="pill good">جديد</span>`
+  : Math.abs(c)<0.005 ? `<span class="pill mid">نفس الكمية</span>`
+  : `<span class="pill ${c>0?"good":"bad"}">${c>0?"▲ أكثر":"▼ أقل"} <span class="num">${f(Math.abs(c)*100,0)}%</span></span>`;
+function traderCompare(t){
+  const by=traderByMonth(t), cm=monthKey(today()), pm=prevMonth(cm), ppm=prevMonth(pm);
+  const q=k=>(by[k]||{}).qty||0;
+  if (!q(cm) && !q(pm) && !q(ppm)) return "";
+  return `<h2 style="margin-top:16px">المقارنة</h2>
+    <div class="card"><div class="row"><span class="t">${monthName(cm)} <span class="m">(حتى الآن)</span></span>${chgPill(chg(q(cm),q(pm)))}</div>
+      <div class="row m"><span>هذا الشهر ${kg(q(cm))}</span><span>الشهر السابق ${kg(q(pm))}</span></div></div>
+    <div class="card"><div class="row"><span class="t">${monthName(pm)} <span class="m">(آخر شهر مكتمل)</span></span>${chgPill(chg(q(pm),q(ppm)))}</div>
+      <div class="row m"><span>${kg(q(pm))}</span><span>قبله ${monthName(ppm)} ${kg(q(ppm))}</span></div></div>`;
+}
+function traderMonthly(t){
+  const by=traderByMonth(t);
   const ks=Object.keys(by).filter(Boolean).sort().reverse();
   if (by[""]) ks.push("");
   if (!ks.length) return "";
   return `<h2 style="margin-top:16px">الكمية شهرياً</h2><div class="tbl"><table>
-    <tr><th>الشهر</th><th>الكمية</th><th>المبلغ</th><th>عدد المرات</th></tr>
-    ${ks.map(k=>`<tr><td>${k?monthName(k):"بدون تاريخ"}</td><td><b>${kg(by[k].qty)}</b></td><td>${kwd(by[k].total)}</td><td>${by[k].n}</td></tr>`).join("")}</table></div>`;
+    <tr><th>الشهر</th><th>الكمية</th><th>مقارنة بالشهر السابق</th><th>المبلغ</th><th>عدد المرات</th></tr>
+    ${ks.map(k=>`<tr><td>${k?monthName(k):"بدون تاريخ"}</td><td><b>${kg(by[k].qty)}</b></td>
+      <td>${k?chgPill(chg(by[k].qty,(by[prevMonth(k)]||{}).qty||0)):"—"}</td><td>${kwd(by[k].total)}</td><td>${by[k].n}</td></tr>`).join("")}</table></div>`;
 }
 function monthlyV(C){
   if (!C.monthly.length) return `<h2>الشهري</h2>`+emptyMsg("لا توجد بيانات بعد");
