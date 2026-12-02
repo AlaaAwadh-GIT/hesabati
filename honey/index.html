@@ -312,7 +312,6 @@ function tradersV(C){
         <div class="stat"><div class="k">ربحي منه</div><div class="v ${sgn(t.profit)}">${usd(t.profit)}</div></div>
       </div>
       ${canWrite?`<div class="actions"><button class="btn" data-quick="sales">+ بيع</button><button class="btn ghost" data-quick="payments">+ دفعة</button></div>`:""}
-      ${traderCompare(t)}
       ${traderMonthly(t)}
       <h2 style="margin-top:16px">المبيعات</h2>${t.sales.length?cut("sales",[...t.sales].sort(byDateDesc),5).map(saleCard).join("")+moreBtn("sales",t.sales.length,5):emptyMsg("لا مبيعات")}
       <h2>الدفعات</h2>${t.pays.length?cut("pays",[...t.pays].sort(byDateDesc),5).map(payCard).join("")+moreBtn("pays",t.pays.length,5):emptyMsg("لا دفعات")}`;
@@ -338,16 +337,6 @@ const chgPill = c => c==null ? `<span class="pill mid">—</span>`
   : c===Infinity ? `<span class="pill good">جديد</span>`
   : Math.abs(c)<0.005 ? `<span class="pill mid">نفس الكمية</span>`
   : `<span class="pill ${c>0?"good":"bad"}">${c>0?"▲ أكثر":"▼ أقل"} <span class="num">${f(Math.abs(c)*100,0)}%</span></span>`;
-function traderCompare(t){
-  const by=traderByMonth(t), cm=monthKey(today()), pm=prevMonth(cm), ppm=prevMonth(pm);
-  const q=k=>(by[k]||{}).qty||0;
-  if (!q(cm) && !q(pm) && !q(ppm)) return "";
-  return `<h2 style="margin-top:16px">المقارنة</h2>
-    <div class="card"><div class="row"><span class="t">${monthName(cm)} <span class="m">(حتى الآن)</span></span>${chgPill(chg(q(cm),q(pm)))}</div>
-      <div class="row m"><span>هذا الشهر ${kg(q(cm))}</span><span>الشهر السابق ${kg(q(pm))}</span></div></div>
-    <div class="card"><div class="row"><span class="t">${monthName(pm)} <span class="m">(آخر شهر مكتمل)</span></span>${chgPill(chg(q(pm),q(ppm)))}</div>
-      <div class="row m"><span>${kg(q(pm))}</span><span>قبله ${monthName(ppm)} ${kg(q(ppm))}</span></div></div>`;
-}
 /* يعرض أول n عناصر فقط، وزر لعرض الباقي */
 const moreBtn = (key, total, n) => total>n ? `<button class="btn ghost sm" style="width:100%;margin-top:8px" data-more="${key}">${more[key]?"عرض أقل ▲":`عرض الكل (${total}) ▼`}</button>` : "";
 const cut = (key, arr, n) => more[key] ? arr : arr.slice(0,n);
