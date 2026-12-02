@@ -124,7 +124,7 @@ const DEF = {currencies:['ريال يمني','ريال سعودي','دولار �
 const SH = {'ريال يمني':'ر.ي','ريال سعودي':'ر.س','دولار أمريكي':'$','دينار أردني':'د.أ'};
 const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 let db = null, cfg = structuredClone(DEF), txs = [], O = null, view = 'ops', readOnly = false;
-let flt = {q:'', type:'', month:''}, shown = 60, stmt = {kind:'c', i:0};
+let flt = {q:'', type:'', month:''}, shown = 60, allMonths = false, stmt = {kind:'c', i:0};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt = (v, d=2) => (v==null||v==='')?'':Number(v).toLocaleString('en-US',{maximumFractionDigits:d});
@@ -195,8 +195,9 @@ function balancesView(){
   const xtot = cur.map((_,k)=>O.exch.reduce((s,r)=>s+(r?r[k].bal:0),0));
   return `<h2>صافي ربحي الشهري (بالدولار)</h2>
   <div class="card scroll"><table><thead><tr><th>الشهر</th><th class="n">عمولاتي</th><th class="n">عمولات الصرافين</th><th class="n">صافي الربح</th></tr></thead><tbody>
-  ${ms.map(r=>`<tr><td><b>${monthName(r.m)}</b></td><td class="n">${money(r.mine)}</td><td class="n">${money(r.exc)}</td><td class="n"><b>${money(r.net)}</b></td></tr>`).join('')}
+  ${(allMonths ? ms.slice().reverse() : ms.slice(-3).reverse()).map(r=>`<tr><td><b>${monthName(r.m)}</b></td><td class="n">${money(r.mine)}</td><td class="n">${money(r.exc)}</td><td class="n"><b>${money(r.net)}</b></td></tr>`).join('')}
   <tr class="tot"><td>الإجمالي</td><td class="n">${money(tot.mine)}</td><td class="n">${money(tot.exc)}</td><td class="n">${money(tot.net)}</td></tr></tbody></table>
+  ${ms.length>3?`<button class="more" id="allM">${allMonths?'عرض آخر 3 أشهر فقط ▲':`عرض كل الأشهر (${ms.length}) ▼`}</button>`:''}
   <div class="note">سعر الصرف (كم = 1 دولار): ${cur.map((c,k)=>`${esc(c)} <b class="num">${fmt(cfg.rates[k],3)}</b>`).join(' · ')} — تغييره من الإعدادات.</div></div>
   <h2>نظرة عامة حسب العملة</h2>
   <div class="card"><table class="stack"><thead><tr><th>العملة</th><th class="n">إجمالي عمولاتي</th><th class="n">إجمالي عمولات الصرافين</th><th class="n">رصيد العملاء (+ لي / - عليّ)</th><th class="n">رصيد الصرافين (+ لي / - عليّ)</th><th class="n">الصافي</th></tr></thead><tbody>
@@ -422,6 +423,7 @@ $('view').addEventListener('click', e => {
   const chip = t.closest('.chip');
   if (chip && chip.dataset.t!==undefined) { flt.type = chip.dataset.t; shown = 60; render(); return; }
   if (chip && chip.dataset.k) { stmt = {kind:chip.dataset.k, i:0}; render(); return; }
+  if (t.id==='allM') { allMonths = !allMonths; render(); return; }
   if (t.id==='more') { shown += 100; render(); return; }
   if (t.id==='exp') return exportXlsx();
   if (t.id==='imp') return $('impf').click();
