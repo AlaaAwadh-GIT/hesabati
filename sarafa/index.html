@@ -145,7 +145,7 @@ function renderHero(){
     const m = todayISO().slice(0,7);
     const r = C.monthly(O.txs, cfg, [m])[0];
     h.innerHTML = `<div class="hero"><div><div class="lbl">صافي ربح ${monthName(m)}</div><div class="big num">$${fmt(r.net)}</div></div>
-      <div class="mini"><div><span>عمولاتي</span><span class="num">$${fmt(r.mine)}</span></div><div><span>عمولات الصرافين</span><span class="num">$${fmt(r.exc)}</span></div>${cfg.clients.some((_,i)=>C.isPersonal(cfg,i))?`<div><span>مصروفي الشخصي</span><span class="num">$${fmt(C.personalMonthly(O.txs, cfg, [m])[0].usd)}</span></div>`:''}</div></div>`;
+      <div class="mini"><div><span>عمولاتي</span><span class="num">$${fmt(r.mine)}</span></div><div><span>عمولات الصرافين</span><span class="num">$${fmt(r.exc)}</span></div>${cfg.clients.some((_,i)=>C.isPersonal(cfg,i))?`<div><span>حوالات شخصية</span><span class="num">$${fmt(C.personalMonthly(O.txs, cfg, [m])[0].usd)}</span></div>`:''}</div></div>`;
   } else if (view==='statements') {
     const isC = stmt.kind==='c', names = isC?cfg.clients:cfg.exchangers, n = names[stmt.i];
     const rows = n ? (isC ? O.clients[stmt.i] : O.exch[stmt.i]) : null;
@@ -211,10 +211,10 @@ function balancesView(){
   <tr class="tot"><td>الإجمالي</td>${xtot.map(v=>`<td class="n">${sgn(v)}</td>`).join('')}</tr></tbody></table></div>`;
 }
 
-/* ---------- مصروفي الشخصي ---------- */
+/* ---------- حوالات شخصية ---------- */
 function personalView(){
   const idx = cfg.clients.map((n,i)=>C.isPersonal(cfg,i)?i:-1).filter(i=>i>=0);
-  if (!idx.length) return `<h2>مصروفي الشخصي</h2><div class="card"><div class="note">ما فيه حساب شخصي محدد. من الإعدادات ضع علامة «شخصي» بجانب اسمك (مثل علاء عوض)، وتظهر هنا حوالاتك الشخصية لكل شهر.</div></div>`;
+  if (!idx.length) return `<h2>حوالات شخصية</h2><div class="card"><div class="note">ما فيه حساب شخصي محدد. من الإعدادات ضع علامة «شخصي» بجانب اسمك (مثل علاء عوض)، وتظهر هنا حوالاتك الشخصية لكل شهر.</div></div>`;
   const curM = todayISO().slice(0,7);
   const names = idx.map(i=>cfg.clients[i]);
   const ms = [...new Set(O.txs.filter(t=>t.type===T.TR && names.some(n=>C.eq(t.client,n))).map(t=>t._eff.slice(0,7)).filter(Boolean).concat([curM]))].sort();
@@ -223,7 +223,7 @@ function personalView(){
   const cols = cfg.currencies.map((c,k)=>({c,k})).filter(x=>used[x.k]);
   const show = allPers ? rows.slice().reverse() : rows.slice(-3).reverse();
   const tot = cfg.currencies.map((_,k)=>rows.reduce((s,r)=>s+r.byCur[k],0)), totUsd = rows.reduce((s,r)=>s+r.usd,0);
-  return `<h2>مصروفي الشخصي <span class="note">${names.map(esc).join('، ')}</span></h2>
+  return `<h2>حوالات شخصية <span class="note">${names.map(esc).join('، ')}</span></h2>
   <div class="card scroll"><table><thead><tr><th>الشهر</th>${cols.map(x=>`<th class="n">${esc(sh(x.c))}</th>`).join('')}<th class="n">بالدولار</th></tr></thead><tbody>
   ${show.map(r=>`<tr><td><b>${monthName(r.m)}</b> <span class="sub">(${r.n} حوالة)</span></td>${cols.map(x=>`<td class="n">${money(r.byCur[x.k])}</td>`).join('')}<td class="n"><b>${money(r.usd)}</b></td></tr>`).join('')}
   <tr class="tot"><td>الإجمالي</td>${cols.map(x=>`<td class="n">${money(tot[x.k])}</td>`).join('')}<td class="n">${money(totUsd)}</td></tr></tbody></table>
@@ -270,7 +270,7 @@ function settingsView(){
   <h2>سعر الصرف (كم = 1 دولار)</h2>
   <div class="card g2">${cur.map((c,k)=>`<div class="f"><label>${esc(c)}</label><input inputmode="decimal" data-rate="${k}" value="${cfg.rates[k]}"></div>`).join('')}</div>
   <h2>العملاء والأرصدة الافتتاحية <span class="note">موجب = على العميل لي، سالب = عليّ له</span></h2>
-  <div class="card">${grid(cfg.clients, cfg.openClients, 'c')}<div class="note">«شخصي» = حوالاتك أنت (مثل علاء عوض): تُحسب في «مصروفي الشخصي» بشاشة الأرصدة، ولا تدخل في أرصدة العملاء.</div></div>
+  <div class="card">${grid(cfg.clients, cfg.openClients, 'c')}<div class="note">«شخصي» = حوالاتك أنت (مثل علاء عوض): تُحسب في «حوالات شخصية» بشاشة الأرصدة، ولا تدخل في أرصدة العملاء.</div></div>
   <h2>الصرافون والأرصدة الافتتاحية <span class="note">موجب = على الصراف لي، سالب = عليّ له</span></h2>
   <div class="card">${grid(cfg.exchangers, cfg.openEx, 'x')}</div>
   <div class="note">مثل ملف Excel: 20 عميل و8 صرافين و4 عملات. تغيير الاسم هنا لا يغيّر الاسم في العمليات القديمة.</div>

@@ -59,9 +59,9 @@
     });
     return { txs, clients, exch, cur };
   }
-  // حساب شخصي: حوالاتي أنا (مصروف شخصي) — لا تدخل في أرصدة العملاء
+  // حساب شخصي: حوالاتي أنا (حوالات شخصية) — لا تدخل في أرصدة العملاء
   const isPersonal = (cfg, i) => !!(cfg.personal && cfg.personal[i]) && !!cfg.clients[i];
-  // مصروفي الشخصي لكل شهر: مجموع التحويلات (المبلغ + أي عمولة محمّلة) لكل عملة، ومجموعها بالدولار
+  // حوالات شخصية لكل شهر: مجموع التحويلات (المبلغ + أي عمولة محمّلة) لكل عملة، ومجموعها بالدولار
   function personalMonthly(txs, cfg, months) {
     const r = cfg.rates.map(x => +x || 1);
     const names = cfg.clients.filter((n, i) => isPersonal(cfg, i));
