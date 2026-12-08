@@ -120,11 +120,11 @@ nav.tabs svg{width:22px;height:22px}
 <script>
 {
 const C = window.Core, T = C.T;
-const DEF = {currencies:['ريال يمني','ريال سعودي','دولار أمريكي','دينار أردني'],clients:Array(20).fill(''),exchangers:Array(8).fill(''),openClients:Array.from({length:20},()=>[0,0,0,0]),openEx:Array.from({length:8},()=>[0,0,0,0]),rates:[530,3.81,1,0.709]};
+const DEF = {currencies:['ريال يمني','ريال سعودي','دولار أمريكي','دينار أردني'],clients:Array(20).fill(''),exchangers:Array(8).fill(''),openClients:Array.from({length:20},()=>[0,0,0,0]),openEx:Array.from({length:8},()=>[0,0,0,0]),personal:Array(20).fill(false),rates:[530,3.81,1,0.709]};
 const SH = {'ريال يمني':'ر.ي','ريال سعودي':'ر.س','دولار أمريكي':'$','دينار أردني':'د.أ'};
 const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 let db = null, cfg = structuredClone(DEF), txs = [], O = null, view = 'ops', readOnly = false;
-let flt = {q:'', type:'', month:''}, shown = 60, allMonths = false, stmt = {kind:'c', i:0};
+let flt = {q:'', type:'', month:''}, shown = 60, allMonths = false, allPers = false, stmt = {kind:'c', i:0};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt = (v, d=2) => (v==null||v==='')?'':Number(v).toLocaleString('en-US',{maximumFractionDigits:d});
@@ -145,7 +145,7 @@ function renderHero(){
     const m = todayISO().slice(0,7);
     const r = C.monthly(O.txs, cfg, [m])[0];
     h.innerHTML = `<div class="hero"><div><div class="lbl">صافي ربح ${monthName(m)}</div><div class="big num">$${fmt(r.net)}</div></div>
-      <div class="mini"><div><span>عمولاتي</span><span class="num">$${fmt(r.mine)}</span></div><div><span>عمولات الصرافين</span><span class="num">$${fmt(r.exc)}</span></div></div></div>`;
+      <div class="mini"><div><span>عمولاتي</span><span class="num">$${fmt(r.mine)}</span></div><div><span>عمولات الصرافين</span><span class="num">$${fmt(r.exc)}</span></div>${cfg.clients.some((_,i)=>C.isPersonal(cfg,i))?`<div><span>مصروفي الشخصي</span><span class="num">$${fmt(C.personalMonthly(O.txs, cfg, [m])[0].usd)}</span></div>`:''}</div></div>`;
   } else if (view==='statements') {
     const isC = stmt.kind==='c', names = isC?cfg.clients:cfg.exchangers, n = names[stmt.i];
     const rows = n ? (isC ? O.clients[stmt.i] : O.exch[stmt.i]) : null;
@@ -189,9 +189,9 @@ function balancesView(){
   const ms = C.monthly(O.txs, cfg, C.monthList()).filter(r => r.m <= curM || r.mine || r.exc);
   const tot = ms.reduce((a,r)=>({mine:a.mine+r.mine,exc:a.exc+r.exc,net:a.net+r.net}),{mine:0,exc:0,net:0});
   const cur = cfg.currencies;
-  const clientRows = cfg.clients.map((n,i)=>n?`<tr class="link" data-c="${i}"><td>${esc(n)}</td>${O.clients[i].map(x=>`<td class="n">${sgn(x.bal)}</td>`).join('')}</tr>`:'').join('');
+  const clientRows = cfg.clients.map((n,i)=>n&&!C.isPersonal(cfg,i)?`<tr class="link" data-c="${i}"><td>${esc(n)}</td>${O.clients[i].map(x=>`<td class="n">${sgn(x.bal)}</td>`).join('')}</tr>`:'').join('');
   const exRows = cfg.exchangers.map((n,i)=>n?`<tr class="link" data-x="${i}"><td>${esc(n)}</td>${O.exch[i].map(x=>`<td class="n">${sgn(x.bal)}</td>`).join('')}</tr>`:'').join('');
-  const ctot = cur.map((_,k)=>O.clients.reduce((s,r)=>s+(r?r[k].bal:0),0));
+  const ctot = cur.map((_,k)=>O.clients.reduce((s,r,i)=>s+(r&&!C.isPersonal(cfg,i)?r[k].bal:0),0));
   const xtot = cur.map((_,k)=>O.exch.reduce((s,r)=>s+(r?r[k].bal:0),0));
   return `<h2>صافي ربحي الشهري (بالدولار)</h2>
   <div class="card scroll"><table><thead><tr><th>الشهر</th><th class="n">عمولاتي</th><th class="n">عمولات الصرافين</th><th class="n">صافي الربح</th></tr></thead><tbody>
@@ -199,6 +199,7 @@ function balancesView(){
   <tr class="tot"><td>الإجمالي</td><td class="n">${money(tot.mine)}</td><td class="n">${money(tot.exc)}</td><td class="n">${money(tot.net)}</td></tr></tbody></table>
   ${ms.length>3?`<button class="more" id="allM">${allMonths?'عرض آخر 3 أشهر فقط ▲':`عرض كل الأشهر (${ms.length}) ▼`}</button>`:''}
   <div class="note">سعر الصرف (كم = 1 دولار): ${cur.map((c,k)=>`${esc(c)} <b class="num">${fmt(cfg.rates[k],3)}</b>`).join(' · ')} — تغييره من الإعدادات.</div></div>
+  ${personalView()}
   <h2>نظرة عامة حسب العملة</h2>
   <div class="card"><table class="stack"><thead><tr><th>العملة</th><th class="n">إجمالي عمولاتي</th><th class="n">إجمالي عمولات الصرافين</th><th class="n">رصيد العملاء (+ لي / - عليّ)</th><th class="n">رصيد الصرافين (+ لي / - عليّ)</th><th class="n">الصافي</th></tr></thead><tbody>
   ${O.cur.map(r=>`<tr><td><b>${esc(r.c)}</b></td><td class="n">${money(r.mine)}</td><td class="n">${money(r.exc)}</td><td class="n">${money(r.cb)}</td><td class="n">${money(r.eb)}</td><td class="n"><b>${money(r.net)}</b></td></tr>`).join('')}</tbody></table></div>
@@ -208,6 +209,26 @@ function balancesView(){
   <h2>أرصدة الصرافين <span class="note">موجب = على الصراف لي، سالب = عليّ له</span></h2>
   <div class="card scroll"><table><thead><tr><th>الصراف</th>${cur.map(c=>`<th class="n">${esc(sh(c))}</th>`).join('')}</tr></thead><tbody>${exRows}
   <tr class="tot"><td>الإجمالي</td>${xtot.map(v=>`<td class="n">${sgn(v)}</td>`).join('')}</tr></tbody></table></div>`;
+}
+
+/* ---------- مصروفي الشخصي ---------- */
+function personalView(){
+  const idx = cfg.clients.map((n,i)=>C.isPersonal(cfg,i)?i:-1).filter(i=>i>=0);
+  if (!idx.length) return `<h2>مصروفي الشخصي</h2><div class="card"><div class="note">ما فيه حساب شخصي محدد. من الإعدادات ضع علامة «شخصي» بجانب اسمك (مثل علاء عوض)، وتظهر هنا حوالاتك الشخصية لكل شهر.</div></div>`;
+  const curM = todayISO().slice(0,7);
+  const names = idx.map(i=>cfg.clients[i]);
+  const ms = [...new Set(O.txs.filter(t=>t.type===T.TR && names.some(n=>C.eq(t.client,n))).map(t=>t._eff.slice(0,7)).filter(Boolean).concat([curM]))].sort();
+  const rows = C.personalMonthly(O.txs, cfg, ms);
+  const used = cfg.currencies.map((_,k)=>rows.some(r=>Math.abs(r.byCur[k])>1e-9));
+  const cols = cfg.currencies.map((c,k)=>({c,k})).filter(x=>used[x.k]);
+  const show = allPers ? rows.slice().reverse() : rows.slice(-3).reverse();
+  const tot = cfg.currencies.map((_,k)=>rows.reduce((s,r)=>s+r.byCur[k],0)), totUsd = rows.reduce((s,r)=>s+r.usd,0);
+  return `<h2>مصروفي الشخصي <span class="note">${names.map(esc).join('، ')}</span></h2>
+  <div class="card scroll"><table><thead><tr><th>الشهر</th>${cols.map(x=>`<th class="n">${esc(sh(x.c))}</th>`).join('')}<th class="n">بالدولار</th></tr></thead><tbody>
+  ${show.map(r=>`<tr><td><b>${monthName(r.m)}</b> <span class="sub">(${r.n} حوالة)</span></td>${cols.map(x=>`<td class="n">${money(r.byCur[x.k])}</td>`).join('')}<td class="n"><b>${money(r.usd)}</b></td></tr>`).join('')}
+  <tr class="tot"><td>الإجمالي</td>${cols.map(x=>`<td class="n">${money(tot[x.k])}</td>`).join('')}<td class="n">${money(totUsd)}</td></tr></tbody></table>
+  ${rows.length>3?`<button class="more" id="allP">${allPers?'عرض آخر 3 أشهر فقط ▲':`عرض كل الأشهر (${rows.length}) ▼`}</button>`:''}
+  <div class="note">مجموع حوالاتك الشخصية (نوع «تحويل») حسب الشهر. لا تدخل في أرصدة العملاء، وما عليك للصراف يبقى ظاهراً في أرصدة الصرافين.</div></div>`;
 }
 
 /* ---------- الكشوف ---------- */
@@ -238,8 +259,8 @@ function statementsView(){
 /* ---------- الإعدادات ---------- */
 function settingsView(){
   const cur = cfg.currencies;
-  const grid = (names, open, key) => `<div class="scroll"><table class="grid-in"><thead><tr><th>الاسم</th>${cur.map(c=>`<th>${esc(sh(c))}</th>`).join('')}</tr></thead><tbody>
-    ${names.map((n,i)=>`<tr><td><input data-${key}n="${i}" value="${esc(n)}" placeholder="—"></td>${cur.map((_,k)=>`<td><input inputmode="text" data-${key}o="${i}-${k}" value="${(+(open[i]||[])[k])||''}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const grid = (names, open, key) => `<div class="scroll"><table class="grid-in"><thead><tr><th>الاسم</th>${key==='c'?'<th>شخصي</th>':''}${cur.map(c=>`<th>${esc(sh(c))}</th>`).join('')}</tr></thead><tbody>
+    ${names.map((n,i)=>`<tr><td><input data-${key}n="${i}" value="${esc(n)}" placeholder="—"></td>${key==='c'?`<td style="text-align:center"><input type="checkbox" data-cp="${i}" style="width:22px;min-height:22px" ${(cfg.personal||[])[i]?'checked':''} aria-label="حساب شخصي"></td>`:''}${cur.map((_,k)=>`<td><input inputmode="text" data-${key}o="${i}-${k}" value="${(+(open[i]||[])[k])||''}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   return `<h2>تصدير</h2>
   <div class="card"><button class="btn gold" id="exp" style="width:100%">تصدير إلى Excel (نفس ملفك بالضبط)</button>
   <button class="btn" id="imp" style="width:100%;margin-top:8px">استيراد من ملف Excel</button>
@@ -249,7 +270,7 @@ function settingsView(){
   <h2>سعر الصرف (كم = 1 دولار)</h2>
   <div class="card g2">${cur.map((c,k)=>`<div class="f"><label>${esc(c)}</label><input inputmode="decimal" data-rate="${k}" value="${cfg.rates[k]}"></div>`).join('')}</div>
   <h2>العملاء والأرصدة الافتتاحية <span class="note">موجب = على العميل لي، سالب = عليّ له</span></h2>
-  <div class="card">${grid(cfg.clients, cfg.openClients, 'c')}</div>
+  <div class="card">${grid(cfg.clients, cfg.openClients, 'c')}<div class="note">«شخصي» = حوالاتك أنت (مثل علاء عوض): تُحسب في «مصروفي الشخصي» بشاشة الأرصدة، ولا تدخل في أرصدة العملاء.</div></div>
   <h2>الصرافون والأرصدة الافتتاحية <span class="note">موجب = على الصراف لي، سالب = عليّ له</span></h2>
   <div class="card">${grid(cfg.exchangers, cfg.openEx, 'x')}</div>
   <div class="note">مثل ملف Excel: 20 عميل و8 صرافين و4 عملات. تغيير الاسم هنا لا يغيّر الاسم في العمليات القديمة.</div>
@@ -348,6 +369,7 @@ async function saveCfg(){
     for (const el of document.querySelectorAll(`[data-${key}n]`)) n[names][+el.getAttribute(`data-${key}n`)] = el.value.replace(/\s+/g,' ').trim();
     for (const el of document.querySelectorAll(`[data-${key}o]`)) { const [i,k]=el.getAttribute(`data-${key}o`).split('-').map(Number); const v=pnum(el.value); if (Number.isNaN(v)) return toast('رصيد افتتاحي غير صحيح'); n[open][i][k]=v||0; }
   }
+  n.personal = Array.from({length:20},(_,i)=>{ const el=document.querySelector(`[data-cp="${i}"]`); return el ? el.checked : !!(cfg.personal||[])[i]; });
   try { $('saveCfg').disabled = true; await db.doc('app/config').set(n); toast('تم حفظ الإعدادات'); } catch(err){ handleErr(err); }
   finally { const b=$('saveCfg'); if (b) b.disabled = false; }
 }
@@ -424,6 +446,7 @@ $('view').addEventListener('click', e => {
   if (chip && chip.dataset.t!==undefined) { flt.type = chip.dataset.t; shown = 60; render(); return; }
   if (chip && chip.dataset.k) { stmt = {kind:chip.dataset.k, i:0}; render(); return; }
   if (t.id==='allM') { allMonths = !allMonths; render(); return; }
+  if (t.id==='allP') { allPers = !allPers; render(); return; }
   if (t.id==='more') { shown += 100; render(); return; }
   if (t.id==='exp') return exportXlsx();
   if (t.id==='imp') return $('impf').click();

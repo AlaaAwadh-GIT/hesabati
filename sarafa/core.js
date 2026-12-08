@@ -53,11 +53,27 @@
     const cur = cfg.currencies.map((c, k) => {
       const mine = sum(txs, t => eq(t.cur, c), t => t._mine);
       const exc = sum(txs, t => eq(t.excCur, c) && t.type === T.TR, t => t.exc);
-      const cb = clients.reduce((s, r) => s + (r ? r[k].bal : 0), 0);
+      const cb = clients.reduce((s, r, i) => s + (r && !isPersonal(cfg, i) ? r[k].bal : 0), 0);
       const eb = exch.reduce((s, r) => s + (r ? r[k].bal : 0), 0);
       return { c, mine, exc, cb, eb, net: cb + eb };
     });
     return { txs, clients, exch, cur };
+  }
+  // حساب شخصي: حوالاتي أنا (مصروف شخصي) — لا تدخل في أرصدة العملاء
+  const isPersonal = (cfg, i) => !!(cfg.personal && cfg.personal[i]) && !!cfg.clients[i];
+  // مصروفي الشخصي لكل شهر: مجموع التحويلات (المبلغ + أي عمولة محمّلة) لكل عملة، ومجموعها بالدولار
+  function personalMonthly(txs, cfg, months) {
+    const r = cfg.rates.map(x => +x || 1);
+    const names = cfg.clients.filter((n, i) => isPersonal(cfg, i));
+    const mine = t => names.some(n => eq(t.client, n)) && t.type === T.TR;
+    return months.map(m => {
+      const inM = t => mine(t) && monthKey(t._eff) === m;
+      const byCur = cfg.currencies.map(c =>
+        sum(txs, t => inM(t) && eq(t.cur, c), t => t.amt)
+        + sum(txs, t => inM(t) && eq(t.cur, c), t => t._mine)
+        + sum(txs, t => inM(t) && eq(t.excCur, c) && t.charge !== 'لا', t => t.exc));
+      return { m, byCur, usd: byCur.reduce((s, v, k) => s + v / r[k], 0), n: txs.filter(inM).length };
+    });
   }
   function monthKey(iso) { return iso ? iso.slice(0, 7) : ''; }
   function monthly(txs, cfg, months) {
@@ -283,5 +299,5 @@
     for (let k = 0; k < 4; k++) { const v = num(val(B, 'O' + (4 + k))); if (v) cfg.rates[k] = v; }
     return { cfg, txs };
   }
-  G.Core = { T, isNum, eq, mineVal, withEff, overview, monthly, monthList, buildXlsx, parseXlsx, clientBal, exBal };
+  G.Core = { T, isNum, eq, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal };
 })(typeof window !== 'undefined' ? window : globalThis);
