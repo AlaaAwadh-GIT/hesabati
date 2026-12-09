@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script src="../lib/lock.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>حساباتي للصرافة</title>
+<title>العلاء للصرافة والتحويلات</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b4433">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -104,7 +104,7 @@ nav.tabs svg{width:22px;height:22px}
 </head>
 <body>
 <header>
-  <div class="brand"><b>حساباتي — الصرافة والتحويلات</b><span class="st" id="sync">جاري التحميل…</span></div>
+  <div class="brand"><b>العلاء للصرافة والتحويلات</b><span class="st" id="sync">جاري التحميل…</span></div>
   <div id="hero"></div>
 </header>
 <main id="view"></main>
@@ -466,7 +466,7 @@ window.addEventListener('hashchange', () => { const h=location.hash.slice(1); if
 O = C.overview([], cfg); render();
 (async () => {
   db = window.claude ? await claude.use('db') : null;
-  if (window.Hesabati) Hesabati.dailyExcel(async () => { if (!tpl) tpl = await loadTpl(); return { blob: await C.buildXlsx(tpl, txs, cfg), name: 'حساباتي للصرافة ' + todayISO() + '.xlsx' }; });
+  if (window.Hesabati) Hesabati.dailyExcel(async () => { if (!tpl) tpl = await loadTpl(); return { blob: await C.buildXlsx(tpl, txs, cfg), name: 'العلاء للصرافة والتحويلات ' + todayISO() + '.xlsx' }; });
   if (!db) { $('sync').textContent = 'غير متصل'; $('view').insertAdjacentHTML('afterbegin','<div class="banner">لا يمكن الوصول إلى البيانات الآن. افتح التطبيق من حسابك في Claude.</div>'); return; }
   let gotC = false, gotT = false;
   const timer = setTimeout(() => { if (!gotC || !gotT) $('sync').textContent = 'البيانات لم تصل بعد…'; }, 10000);
