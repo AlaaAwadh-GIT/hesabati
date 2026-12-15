@@ -116,7 +116,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const num = v => (v === "" || v == null || isNaN(+v)) ? null : +v;
 const f = (v, d=2) => v == null || isNaN(v) ? "—" : (+v).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:0});
 const usd = v => `<span class="num">$${f(v)}</span>`;
-const kwd = v => `<span class="num">${f(v,3)}</span> د.ك`;
+const kwd = v => `<span class="num">${f(v,3)}</span> د.أ`;
 const kg = v => `<span class="num">${f(v,2)}</span> كجم`;
 const pct = v => v == null ? "—" : `<span class="num">${f(v*100,1)}%</span>`;
 const sgn = v => v == null ? "" : (v < 0 ? "neg" : "pos");
@@ -388,14 +388,14 @@ async function traderStatement(t){
   txt(t.name,W-P,108,30,"#fff",600,"right");
   txt("حتى تاريخ "+d2(today()),P,108,22,"#fff8e6",400,"left");
   // المربعات
-  const box=[["إجمالي الكمية",f(totQty,2)+" كجم"],["إجمالي المشتريات",n3(totAmt)+" د.ك"],["إجمالي المدفوع",n3(totPaid)+" د.ك"],["المتبقي عليه",n3(bal)+" د.ك"]];
+  const box=[["إجمالي الكمية",f(totQty,2)+" كجم"],["إجمالي المشتريات",n3(totAmt)+" د.أ"],["إجمالي المدفوع",n3(totPaid)+" د.أ"],["المتبقي عليه",n3(bal)+" د.أ"]];
   const bw=(W-2*P-30)/4;
   box.forEach(([k,v],i)=>{ const x=W-P-(i+1)*bw-i*10, last=i===3;
     c.fillStyle=last?"#fbefd4":"#f7f3ea"; c.beginPath(); c.roundRect(x,185,bw,120,16); c.fill();
     if(last){ c.strokeStyle="#c98a12"; c.lineWidth=3; c.stroke(); }
     txt(k,x+bw/2,222,21,"#7a6d5c",500); txt(v,x+bw/2,268,last?28:25,last?"#9c6a0a":"#2a2116",700); });
   // الجدول
-  const cols=[["التاريخ",150],["البيان",190],["الكمية (كجم)",130],["المبلغ (د.ك)",150],["المدفوع (د.ك)",150],["الرصيد (د.ك)",150]];
+  const cols=[["التاريخ",150],["البيان",190],["الكمية (كجم)",130],["المبلغ (د.أ)",150],["المدفوع (د.أ)",150],["الرصيد (د.أ)",150]];
   const cx=[]; let x=W-P; cols.forEach(([,w])=>{ cx.push(x-w/2); x-=w; });
   c.fillStyle="#2a2116"; c.fillRect(P,top,W-2*P,RH);
   cols.forEach(([h],i)=>txt(h,cx[i],top+RH/2,20,"#fff",600));
@@ -408,7 +408,7 @@ async function traderStatement(t){
   c.fillStyle="#fbefd4"; c.fillRect(P,ty,W-2*P,RH);
   const tv=["الإجمالي","",f(totQty,2),n3(totAmt),n3(totPaid),n3(bal)];
   tv.forEach((s,j)=>txt(s,cx[j],ty+RH/2,22,"#2a2116",700));
-  txt(bal>0.0005?`المتبقي عليكم: ${n3(bal)} د.ك`:bal< -0.0005?`لكم رصيد زائد: ${n3(-bal)} د.ك`:"الحساب مسدد بالكامل ✓",W/2,ty+RH+45,26,bal>0.0005?"#b3261e":"#0f7a52",700);
+  txt(bal>0.0005?`المتبقي عليكم: ${n3(bal)} د.أ`:bal< -0.0005?`لكم رصيد زائد: ${n3(-bal)} د.أ`:"الحساب مسدد بالكامل ✓",W/2,ty+RH+45,26,bal>0.0005?"#b3261e":"#0f7a52",700);
   const blob=await new Promise(ok=>cv.toBlob(ok,"image/png"));
   const name=`كشف حساب - ${t.name} - ${today()}.png`, file=new File([blob],name,{type:"image/png"});
   try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:"كشف حساب "+t.name}); return; } }
@@ -432,7 +432,7 @@ function traderMonthly(t){
 function monthlyV(C){
   if (!C.monthly.length) return `<h2>الشهري</h2>`+emptyMsg("لا توجد بيانات بعد");
   return `<h2>الأرباح الشهرية</h2><div class="tbl"><table>
-    <tr><th>الشهر</th><th>الكمية</th><th>الإيراد</th><th>التكلفة</th><th>ربح المبيعات</th><th>مصروفات عامة</th><th>الصافي $</th><th>الصافي د.ك</th><th>النسبة</th></tr>
+    <tr><th>الشهر</th><th>الكمية</th><th>الإيراد</th><th>التكلفة</th><th>ربح المبيعات</th><th>مصروفات عامة</th><th>الصافي $</th><th>الصافي د.أ</th><th>النسبة</th></tr>
     ${[...C.monthly].reverse().map(m=>`<tr><td>${monthName(m.k)}</td><td>${kg(m.qty)}</td><td>${usd(m.rev)}</td><td>${usd(m.cost)}</td>
       <td class="${sgn(m.profit)}">${usd(m.profit)}</td><td>${usd(m.general)}</td><td class="${sgn(m.net)}"><b>${usd(m.net)}</b></td>
       <td>${kwd(m.netK)}</td><td>${pct(m.margin)}</td></tr>`).join("")}</table></div>`;
