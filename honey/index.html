@@ -493,6 +493,38 @@ function xlFill(files, D){
   return warn;
 }
 
+/* ورقة «المستودع»: الملف الأصلي ما فيه ورقة لها، فنضيفها وقت التصدير */
+function xlWarehouse(zip, files, D){
+  const xe = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const serial = d => { const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||""); return m ? (Date.UTC(+m[1],+m[2]-1,+m[3]) - Date.UTC(1899,11,30))/86400000 : null; };
+  const str = (ref, v, st) => `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+  const n = (ref, v, st) => `<c r="${ref}" s="${st}"><v>${Math.round(v*1000)/1000}</v></c>`;
+  const dt = (ref, d) => { const x=serial(d); return x==null ? str(ref, d||"", 11) : `<c r="${ref}" s="10"><v>${x}</v></c>`; };
+  const moves = [
+    ...D.warehouse.map(w=>({date:w.date||"", o:0, kind:"إضافة", q:num(w.qty)||0, who:w.from||"", note:w.note||""})),
+    ...D.shipments.filter(x=>x.wh==="نعم").map(x=>({date:x.date||"", o:1, kind:"شحن", q:-(num(x.qty)||0), who:"شحنة "+(x.code||""), note:"خرج مع مندوب الشحن"}))
+  ].sort((a,b)=>a.date.localeCompare(b.date)||a.o-b.o);
+  let bal=0, added=0, out=0;
+  const rows = [
+    `<row r="1" ht="18">${str("A1","المستودع",1)}</row>`,
+    `<row r="2">${str("A2","البضاعة الواصلة من التجار قبل الشحن — كل شحنة «تُخصم من المستودع» تنقص منه",2)}</row>`,
+    `<row r="4" ht="33.75" customHeight="1">${["التاريخ","الحركة","الكمية (كجم)","من مين / كود الشحنة","ملاحظات","الرصيد (كجم)"].map((h,i)=>str("ABCDEF"[i]+"4",h,3)).join("")}</row>`];
+  moves.forEach((m,i)=>{ const R=5+i; bal+=m.q; if(m.q>0) added+=m.q; else out-=m.q;
+    rows.push(`<row r="${R}">${dt("A"+R,m.date)}${str("B"+R,m.kind,11)}${n("C"+R,m.q,13)}${str("D"+R,m.who,11)}${str("E"+R,m.note,11)}${n("F"+R,bal,13)}</row>`); });
+  const T = 5+moves.length+1;
+  rows.push(`<row r="${T}">${str("B"+T,"إجمالي المضاف",3)}${n("C"+T,added,13)}</row>`);
+  rows.push(`<row r="${T+1}">${str("B"+(T+1),"إجمالي المشحون",3)}${n("C"+(T+1),out,13)}</row>`);
+  rows.push(`<row r="${T+2}">${str("B"+(T+2),"الموجود الآن",3)}${n("C"+(T+2),bal,13)}</row>`);
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><tabColor rgb="FF8C6D1F"/></sheetPr><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="13" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/><col min="3" max="3" width="14" customWidth="1"/><col min="4" max="4" width="24" customWidth="1"/><col min="5" max="5" width="28" customWidth="1"/><col min="6" max="6" width="14" customWidth="1"/></cols><sheetData>${rows.join("")}</sheetData></worksheet>`;
+  files["xl/worksheets/sheet10.xml"] = sheet;
+  files["xl/workbook.xml"] = files["xl/workbook.xml"].replace(/(<sheet name="الملخص"[^>]*\/>)/, `$1<sheet name="المستودع" sheetId="10" r:id="rId20"/>`);
+  files["xl/_rels/workbook.xml.rels"] = files["xl/_rels/workbook.xml.rels"].replace("</Relationships>",
+    `<Relationship Id="rId20" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet10.xml"/></Relationships>`);
+  files["[Content_Types].xml"] = files["[Content_Types].xml"].replace("</Types>",
+    `<Override PartName="/xl/worksheets/sheet10.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`);
+}
+
 function loadJSZip(){
   if (window.JSZip) return Promise.resolve(window.JSZip);
   return new Promise((ok, bad) => { const s=document.createElement("script");
@@ -503,7 +535,9 @@ async function buildHoneyXlsx(){
   const [JSZip, tpl] = await Promise.all([loadJSZip(), fetch("template.json").then(r=>{ if(!r.ok) throw new Error("load"); return r.json(); }).then(j=>j.b64)]);
   const zip = await JSZip.loadAsync(tpl, {base64:true}), files = {};
   for (const n of [2,3,4,5,9]){ const p=`xl/worksheets/sheet${n}.xml`; files[p] = await zip.file(p).async("string"); }
+  for (const p of ["xl/workbook.xml","xl/_rels/workbook.xml.rels","[Content_Types].xml"]) files[p] = await zip.file(p).async("string");
   const warn = xlFill(files, {shipments:S.shipments, expenses:S.expenses, sales:S.sales, payments:S.payments, settings:S.settings});
+  xlWarehouse(zip, files, {warehouse:S.warehouse, shipments:S.shipments});
   for (const p in files) zip.file(p, files[p]);
   return { blob: await zip.generateAsync({type:"blob", compression:"DEFLATE"}), warn, name:`حسابات العسل ${today()}.xlsx` };
 }
