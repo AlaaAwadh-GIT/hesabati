@@ -108,7 +108,9 @@ const TABS = [
   ["summary","📊","الملخص"],["warehouse","🏬","المستودع"],["shipments","📦","الشحنات"],["expenses","💸","المصروفات"],
   ["sales","🧾","المبيعات"],["payments","💵","التحصيلات"],["traders","👥","التجار"],
   ["monthly","📅","الشهري"],["settings","⚙️","الإعدادات"]];
-const CUR = ["دولار أمريكي","ريال سعودي","دينار كويتي"];
+const CUR = ["دولار أمريكي","ريال سعودي","دينار أردني"];
+/* السجلات القديمة محفوظة بـ«دينار كويتي» — نفس العملة، الاسم فقط تغيّر */
+const curName = c => c==="دينار كويتي" ? "دينار أردني" : c;
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -321,7 +323,7 @@ function expensesV(C){
   return `<h2>المصروفات <span class="m">${list.length} · ${usd(tot)}</span></h2>${toolbar(C.exp)}` +
     (list.length ? list.map(e=>`<div class="card item" data-edit="expenses" data-id="${esc(e.id)}">
       <div class="row"><span class="t">${esc(e.desc)||"مصروف"}</span><span>${usd(e.usd)}</span></div>
-      <div class="row m"><span>${fmtDate(e.date)} · <span class="num">${f(num(e.amount))}</span> ${esc(e.cur||"")}</span>
+      <div class="row m"><span>${fmtDate(e.date)} · <span class="num">${f(num(e.amount))}</span> ${esc(curName(e.cur)||"")}</span>
       <span class="pill ${e.type==="كود خاطئ"?"bad":e.type==="عام"?"mid":"good"}">${e.type==="شحنة"?"شحنة "+esc(e.code):esc(e.type||"—")}</span></div></div>`).join("")
       : emptyMsg("لا توجد مصروفات. اضغط + للإضافة"));
 }
@@ -442,7 +444,7 @@ function settingsV(C){
   return `<h2>الإعدادات</h2>
     <div class="card"><div class="t">أسعار التحويل إلى الدولار</div>
       <div class="two"><div><label>الريال السعودي = $</label><input id="s_sar" inputmode="decimal" value="${esc(st.sar)}" ${dis}></div>
-      <div><label>الدينار الكويتي = $</label><input id="s_kwd" inputmode="decimal" value="${esc(st.kwd)}" ${dis}></div></div>
+      <div><label>الدينار الأردني = $</label><input id="s_kwd" inputmode="decimal" value="${esc(st.kwd)}" ${dis}></div></div>
       <label>رسوم الشحن الافتراضية (ريال)</label><input id="s_fee" inputmode="decimal" value="${esc(st.fee)}" ${dis}>
       ${canWrite?`<div class="actions"><button class="btn" data-savesettings>حفظ</button></div>`:""}</div>
     <div class="card"><div class="t">قائمة التجار</div>
@@ -481,7 +483,7 @@ function xlFill(files, D){
     });
   }
   put("xl/worksheets/sheet2.xml",5,64,[...D.shipments].sort(asc),[["A","s","code"],["B","d","date"],["C","n","qty"],["D","n","price"],["E","n","fee"]]);
-  put("xl/worksheets/sheet3.xml",5,304,[...D.expenses].sort(asc),[["A","d","date"],["B","s","code"],["C","s","desc"],["D","n","amount"],["E","s","cur"]]);
+  put("xl/worksheets/sheet3.xml",5,304,[...D.expenses].sort(asc),[["A","d","date"],["B","s","code"],["C","s","desc"],["D","n","amount"],["E","s",r=>curName(r.cur)]]);
   put("xl/worksheets/sheet4.xml",5,804,[...D.sales].sort(asc),[["A","d","date"],["B","s","trader"],["C","s","code"],["D","n","qty"],["E","n","price"],["F","s","pay"],["G","s","note"]]);
   put("xl/worksheets/sheet5.xml",5,404,[...D.payments].sort(asc),[["A","d","date"],["B","s","trader"],["C","n","amount"],["D","s","note"]]);
   const st = D.settings, sm = {B4:["n",st.sar],B5:["n",st.kwd],B6:["n",st.fee]};
@@ -538,6 +540,7 @@ async function buildHoneyXlsx(){
   for (const p of ["xl/workbook.xml","xl/_rels/workbook.xml.rels","[Content_Types].xml"]) files[p] = await zip.file(p).async("string");
   const warn = xlFill(files, {shipments:S.shipments, expenses:S.expenses, sales:S.sales, payments:S.payments, settings:S.settings});
   xlWarehouse(zip, files, {warehouse:S.warehouse, shipments:S.shipments});
+  { const sp="xl/sharedStrings.xml"; files[sp]=(await zip.file(sp).async("string")).replace(/دينار كويتي/g,"دينار أردني").replace(/الدينار الكويتي/g,"الدينار الأردني"); }
   for (const p in files) zip.file(p, files[p]);
   return { blob: await zip.generateAsync({type:"blob", compression:"DEFLATE"}), warn, name:`حسابات العسل ${today()}.xlsx` };
 }
@@ -576,7 +579,7 @@ function fieldHtml([k,lab,type], v){
   let inp;
   if (type==="date") inp=`<input type="date" name="${k}" value="${val}">`;
   else if (type==="num") inp=`<input name="${k}" inputmode="decimal" value="${val}">`;
-  else if (type==="cur") inp=`<select name="${k}">${CUR.map(c=>`<option ${c===v?"selected":""}>${c}</option>`).join("")}</select>`;
+  else if (type==="cur") inp=`<select name="${k}">${CUR.map(c=>`<option ${c===curName(v)?"selected":""}>${c}</option>`).join("")}</select>`;
   else if (type==="yn"){ const cur=v||"لا"; inp=`<select name="${k}">${["نعم","لا"].map(c=>`<option ${c===cur?"selected":""}>${c}</option>`).join("")}</select>`; }
   else if (type==="pay") inp=`<select name="${k}">${["آجل","مدفوع"].map(c=>`<option ${c===v?"selected":""}>${c}</option>`).join("")}</select>`;
   else if (type==="trader"){ const names=[...new Set([...S.settings.traders, ...(v?[v]:[])])];
@@ -590,7 +593,7 @@ let editing = null;
 function openForm(col, id, preset){
   if (!canWrite && !id) return;
   const F=FORMS[col], rec = id ? S[col].find(r=>r.id===id) : null;
-  const base = rec || {date:today(), cur:"دينار كويتي", pay:"آجل", ...(col==="shipments"?{code:"ش"+(S.shipments.length+1), price:400, wh:"نعم"}:{}),
+  const base = rec || {date:today(), cur:"دينار أردني", pay:"آجل", ...(col==="shipments"?{code:"ش"+(S.shipments.length+1), price:400, wh:"نعم"}:{}),
     ...(col==="sales"&&S.shipments.length?{code:[...S.shipments].sort(byDateDesc)[0].code}:{}), ...(preset||{})};
   editing = {col, id: rec?rec.id:null};
   $("#modal").innerHTML = `<div class="sheet-bg" data-close><div class="sheet">
