@@ -100,12 +100,12 @@ th{color:var(--mute);font-weight:500;font-size:12px}
 
 <script>
 (() => {
-const COLS = ["shipments","expenses","sales","payments"];
-const S = { shipments:[], expenses:[], sales:[], payments:[], settings:{sar:0.2667,kwd:1.4084,fee:1200,traders:[]} };
+const COLS = ["warehouse","shipments","expenses","sales","payments"];
+const S = { warehouse:[], shipments:[], expenses:[], sales:[], payments:[], settings:{sar:0.2667,kwd:1.4084,fee:1200,traders:[]} };
 const loaded = {};
 let db = null, canWrite = true, view = "summary", detail = null, more = {}, filters = {q:"",month:""};
 const TABS = [
-  ["summary","📊","الملخص"],["shipments","📦","الشحنات"],["expenses","💸","المصروفات"],
+  ["summary","📊","الملخص"],["warehouse","🏬","المستودع"],["shipments","📦","الشحنات"],["expenses","💸","المصروفات"],
   ["sales","🧾","المبيعات"],["payments","💵","التحصيلات"],["traders","👥","التجار"],
   ["monthly","📅","الشهري"],["settings","⚙️","الإعدادات"]];
 const CUR = ["دولار أمريكي","ريال سعودي","دينار كويتي"];
@@ -182,6 +182,11 @@ function compute(){
   });
 
   const shipArr = Object.values(ship);
+  /* المستودع: البضاعة الواصلة من التجار قبل الشحن. كل شحنة «تُخصم من المستودع» تنقص منه */
+  const whIn = S.warehouse.map(w=>({...w, kind:"in", q:num(w.qty)||0}));
+  const whOut = S.shipments.filter(s=>s.wh==="نعم").map(s=>({id:s.id, date:s.date, code:s.code, kind:"out", q:num(s.qty)||0}));
+  const wh = { added: whIn.reduce((a,w)=>a+w.q,0), out: whOut.reduce((a,w)=>a+w.q,0), moves:[...whIn,...whOut].sort(byDateDesc) };
+  wh.bal = wh.added - wh.out;
   const bought = shipArr.reduce((a,s)=>a+(num(s.qty)||0),0), sold = sales.reduce((a,s)=>a+(num(s.qty)||0),0);
   const revenue = sales.reduce((a,s)=>a+(s.rev||0),0), profit = sales.reduce((a,s)=>a+(s.profit||0),0);
   const general = exp.filter(e=>e.type==="عام").reduce((a,e)=>a+(e.usd||0),0);
@@ -195,8 +200,10 @@ function compute(){
       ["مبيعات بكود شحنة غير موجود", sales.filter(s=>s.err).length],
       ["مصروفات بكود شحنة خاطئ", exp.filter(e=>e.type==="كود خاطئ").length],
       ["شحنات بِيع منها أكثر من كميتها", shipArr.filter(s=>s.remaining< -1e-9).length],
-      ["مبيعات بدون تاريخ", sales.filter(s=>s.totalK!=null && !s.date).length]]};
-  return {exp, ship, shipArr, sales, traders, monthly, sum};
+      ["مبيعات بدون تاريخ", sales.filter(s=>s.totalK!=null && !s.date).length],
+      ["المستودع بالسالب (شُحن أكثر من الموجود)", wh.bal< -1e-9 ? 1 : 0]]};
+  sum.whBal = wh.bal;
+  return {exp, ship, shipArr, sales, traders, monthly, sum, wh};
 }
 
 /* ---------- rendering ---------- */
@@ -206,11 +213,11 @@ function renderNav(){
 function render(){
   if (!COLS.every(c=>loaded[c])) return;
   const C = compute();
-  $("#sub").textContent = `${S.sales.length} بيع · ${S.payments.length} دفعة · ${S.shipments.length} شحنة`;
+  $("#sub").textContent = `${S.warehouse.length} إضافة للمستودع · ${S.sales.length} بيع · ${S.payments.length} دفعة · ${S.shipments.length} شحنة`;
   renderNav();
-  const fabFor = {sales:1,payments:1,shipments:1,expenses:1};
+  const fabFor = {warehouse:1,sales:1,payments:1,shipments:1,expenses:1};
   $("#fab").style.display = (fabFor[view] && canWrite && !detail) ? "block" : "none";
-  const V = {summary,sales:salesV,payments:paymentsV,traders:tradersV,shipments:shipmentsV,expenses:expensesV,monthly:monthlyV,settings:settingsV};
+  const V = {summary,warehouse:warehouseV,sales:salesV,payments:paymentsV,traders:tradersV,shipments:shipmentsV,expenses:expensesV,monthly:monthlyV,settings:settingsV};
   try { $("#main").innerHTML = V[view](C); }
   catch(e){ showBanner("خطأ في العرض: "+(e&&e.message||e), true); }
 }
@@ -230,7 +237,8 @@ function summary(C){
     <div class="stat"><div class="k">تكلفة الشحنات</div><div class="v">${usd(s.shipCost)}</div></div>
     <div class="stat"><div class="k">المشترى</div><div class="v">${kg(s.bought)}</div></div>
     <div class="stat"><div class="k">المباع</div><div class="v">${kg(s.sold)}</div></div>
-    <div class="stat"><div class="k">المتبقي في المخزون</div><div class="v">${kg(s.stock)}</div></div>
+    <div class="stat"><div class="k">المتبقي من المخزون الواصل</div><div class="v">${kg(s.stock)}</div><div class="note">اللي وصل بالشحنات وما انباع</div></div>
+    <div class="stat"><div class="k">رصيد المستودع</div><div class="v ${s.whBal< -1e-9?"neg":""}">${kg(s.whBal)}</div><div class="note">بضاعة عندك ما انشحنت بعد</div></div>
   </div>
   <h2 style="margin-top:18px">تنبيهات <span class="m">يجب أن تكون كلها صفر</span></h2>
   <div class="card">${alerts}</div>
@@ -284,8 +292,28 @@ function shipmentsV(C){
       <div class="row m"><span>${fmtDate(s.date)} · ${kg(num(s.qty))}</span><span>التكلفة ${usd(s.total)}</span></div>
       <div class="chips"><span class="chip">تكلفة الكيلو <b>${usd(s.costKg)}</b></span><span class="chip">العسل ${usd(s.value)}</span>
         <span class="chip">الشحن ${usd(s.shipUsd)}</span><span class="chip">مصاريف ${usd(s.other)}</span>
+        ${s.wh==="نعم"?`<span class="chip">🏬 من المستودع</span>`:""}
         <span class="chip">الربح <b class="${sgn(s.profit)}">${usd(s.profit)}</b> (${pct(s.margin)})</span></div></div>`).join("")
       : emptyMsg("لا توجد شحنات. اضغط + للإضافة"));
+}
+function warehouseV(C){
+  const w=C.wh, list=applyF(w.moves,["from","note","code"]);
+  return `<h2>المستودع</h2>
+    <div class="grid">
+      <div class="stat hero"><div class="k">الموجود في المستودع الآن</div><div class="v">${kg(w.bal)}</div><div class="note">بضاعة وصلتك من التجار وما انشحنت بعد</div></div>
+      <div class="stat"><div class="k">إجمالي المضاف</div><div class="v">${kg(w.added)}</div></div>
+      <div class="stat"><div class="k">إجمالي المشحون منه</div><div class="v">${kg(w.out)}</div></div>
+    </div>
+    ${w.bal< -1e-9?`<div class="banner err" style="margin:10px 0 0">شحنت أكثر من الموجود في المستودع بـ ${kg(-w.bal)} — أضف الكمية الناقصة للمستودع</div>`:""}
+    <h2 style="margin-top:16px">الحركات <span class="m">${list.length}</span></h2>${toolbar(w.moves)}` +
+    (list.length ? list.map(m=> m.kind==="in"
+      ? `<div class="card item" data-edit="warehouse" data-id="${esc(m.id)}">
+          <div class="row"><span class="t">إضافة${m.from?" من "+esc(m.from):""}</span><span class="pos">+ ${kg(m.q)}</span></div>
+          <div class="row m"><span>${fmtDate(m.date)}</span><span>${esc(m.note||"")}</span></div></div>`
+      : `<div class="card item" data-edit="shipments" data-id="${esc(m.id)}">
+          <div class="row"><span class="t">شحن — ${esc(m.code)}</span><span class="neg">− ${kg(m.q)}</span></div>
+          <div class="row m"><span>${fmtDate(m.date)}</span><span>خرج مع مندوب الشحن</span></div></div>`).join("")
+      : emptyMsg("المستودع فاضي. اضغط + وأضف الكمية اللي وصلتك"));
 }
 function expensesV(C){
   const list=applyF(C.exp,["desc","code","cur"]);
@@ -494,9 +522,12 @@ async function exportXlsx(btn){
 
 /* ---------- forms ---------- */
 const FORMS = {
+  warehouse: { title:"إضافة للمستودع", fields:[
+    ["date","التاريخ","date"],["qty","الكمية (كجم)","num"],["from","من مين وصلت (التاجر/المورد)","text"],["note","ملاحظات","text"]]},
   shipments: { title:"شحنة", fields:[
     ["code","كود الشحنة","text"],["date","التاريخ","date"],["qty","الكمية (كجم)","num"],
-    ["price","سعر الكيلو من المورد ($)","num"],["fee","رسوم الشحن (ريال) — اتركها فارغة للافتراضي","num"]]},
+    ["price","سعر الكيلو من المورد ($)","num"],["fee","رسوم الشحن (ريال) — اتركها فارغة للافتراضي","num"],
+    ["wh","تُخصم الكمية من المستودع؟","yn"]]},
   expenses: { title:"مصروف", fields:[
     ["date","التاريخ","date"],["code","كود الشحنة (فارغ = مصروف عام)","shipcode"],["desc","البيان","text"],
     ["amount","المبلغ","num"],["cur","العملة","cur"]]},
@@ -512,6 +543,7 @@ function fieldHtml([k,lab,type], v){
   if (type==="date") inp=`<input type="date" name="${k}" value="${val}">`;
   else if (type==="num") inp=`<input name="${k}" inputmode="decimal" value="${val}">`;
   else if (type==="cur") inp=`<select name="${k}">${CUR.map(c=>`<option ${c===v?"selected":""}>${c}</option>`).join("")}</select>`;
+  else if (type==="yn"){ const cur=v||"لا"; inp=`<select name="${k}">${["نعم","لا"].map(c=>`<option ${c===cur?"selected":""}>${c}</option>`).join("")}</select>`; }
   else if (type==="pay") inp=`<select name="${k}">${["آجل","مدفوع"].map(c=>`<option ${c===v?"selected":""}>${c}</option>`).join("")}</select>`;
   else if (type==="trader"){ const names=[...new Set([...S.settings.traders, ...(v?[v]:[])])];
     inp=`<select name="${k}"><option value="">— اختر —</option>${names.map(c=>`<option ${c===v?"selected":""}>${esc(c)}</option>`).join("")}</select>`; }
@@ -524,7 +556,7 @@ let editing = null;
 function openForm(col, id, preset){
   if (!canWrite && !id) return;
   const F=FORMS[col], rec = id ? S[col].find(r=>r.id===id) : null;
-  const base = rec || {date:today(), cur:"دينار كويتي", pay:"آجل", ...(col==="shipments"?{code:"ش"+(S.shipments.length+1), price:400}:{}),
+  const base = rec || {date:today(), cur:"دينار كويتي", pay:"آجل", ...(col==="shipments"?{code:"ش"+(S.shipments.length+1), price:400, wh:"نعم"}:{}),
     ...(col==="sales"&&S.shipments.length?{code:[...S.shipments].sort(byDateDesc)[0].code}:{}), ...(preset||{})};
   editing = {col, id: rec?rec.id:null};
   $("#modal").innerHTML = `<div class="sheet-bg" data-close><div class="sheet">
@@ -551,6 +583,12 @@ function liveCalc(){
     t=`الإجمالي ${kwd(tk)} = ${usd(r)}` + (cost!=null?` · الربح المتوقع ${usd(r-cost)}`:` · <b>اختر كود شحنة صحيح</b>`);
   } else if (editing.col==="shipments" && o.qty!=null && o.price!=null){
     t=`قيمة العسل ${usd(o.qty*o.price)} · الشحن ${usd((o.fee??st.fee)*st.sar)}`;
+    if (o.wh==="نعم"){ const old=editing.id?S.shipments.find(s=>s.id===editing.id):null;
+      const bal=compute().wh.bal + (old&&old.wh==="نعم"?(num(old.qty)||0):0) - o.qty;
+      t+=`<br>المستودع بعد الشحنة: <b class="${bal< -1e-9?"neg":""}">${kg(bal)}</b>${bal< -1e-9?" — أكثر من الموجود!":""}`; }
+  } else if (editing.col==="warehouse" && o.qty!=null){
+    const old=editing.id?S.warehouse.find(w=>w.id===editing.id):null;
+    t=`المستودع بعد الإضافة: <b>${kg(compute().wh.bal - (old?(num(old.qty)||0):0) + o.qty)}</b>`;
   } else if (editing.col==="expenses" && o.amount!=null){
     const r = o.cur==="دولار أمريكي"?1:o.cur==="ريال سعودي"?st.sar:st.kwd; t=`= ${usd(o.amount*r)} · ${o.code?"يُضاف لتكلفة الشحنة "+esc(o.code):"مصروف عام يُخصم من الربح"}`;
   }
@@ -595,10 +633,10 @@ async function write(fn, okMsg){
 }
 async function saveRecord(){
   const o=readForm(), col=editing.col;
-  const need = {shipments:["code","qty"],expenses:["amount"],sales:["trader","qty","price"],payments:["trader","amount"]}[col];
+  const need = {warehouse:["qty"],shipments:["code","qty"],expenses:["amount"],sales:["trader","qty","price"],payments:["trader","amount"]}[col];
   if (need.some(k=>o[k]==null||o[k]==="")) { toast("أكمل الحقول الأساسية"); return; }
   if (col==="shipments" && S.shipments.some(s=>s.code===o.code && s.id!==editing.id)) { toast("هذا الكود مستخدم"); return; }
-  const id = editing.id || newId(col[0]);
+  const id = editing.id || newId(col==="warehouse"?"w":col[0]);
   const doc = {...o, id};
   closeModal();
   await write(()=>db.collection(col).doc(id).set(doc), "تم الحفظ ✓");
@@ -647,7 +685,7 @@ document.addEventListener("click", e => {
     confirmBox(`حذف "${esc(n)}" من القائمة؟`, ()=>saveSettings({traders:S.settings.traders.filter((_,j)=>j!==i)})); return; }
   if (t.dataset.xlsx!==undefined){ exportXlsx(t); return; }
   if (t.dataset.import!==undefined){ openImport(); return; }
-  if (t.dataset.backup!==undefined){ const txt=JSON.stringify({settings:S.settings,shipments:S.shipments,expenses:S.expenses,sales:S.sales,payments:S.payments});
+  if (t.dataset.backup!==undefined){ const txt=JSON.stringify({settings:S.settings,warehouse:S.warehouse,shipments:S.shipments,expenses:S.expenses,sales:S.sales,payments:S.payments});
     navigator.clipboard.writeText(txt).then(()=>toast("تم النسخ ✓"),()=>toast("تعذّر النسخ")); return; }
 });
 document.addEventListener("submit", e => { if (e.target.id==="frm"){ e.preventDefault(); saveRecord(); } });
