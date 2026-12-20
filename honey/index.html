@@ -115,7 +115,13 @@ const curName = c => c==="دينار كويتي" ? "دينار أردني" : c;
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const num = v => (v === "" || v == null || isNaN(+v)) ? null : +v;
+/* يقبل الأرقام العربية (١٢٫٥) والفاصلة العشرية (12,5) وفاصل الآلاف (1,250.5) */
+const toNum = v => { if (v == null) return null; if (typeof v === "number") return isFinite(v) ? v : null;
+  let t = String(v).trim().replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0)-0x0660).replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0)-0x06F0)
+    .replace(/\u066B/g, ".").replace(/[\u066C\s]/g, "");
+  if (t.includes(".")) t = t.replace(/,/g, ""); else if ((t.match(/,/g)||[]).length === 1) t = t.replace(",", "."); else t = t.replace(/,/g, "");
+  return t === "" || isNaN(+t) ? null : +t; };
+const num = v => toNum(v);
 const f = (v, d=2) => v == null || isNaN(v) ? "—" : (+v).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:0});
 const usd = v => `<span class="num">$${f(v)}</span>`;
 const kwd = v => `<span class="num">${f(v,3)}</span> د.أ`;
@@ -136,14 +142,14 @@ function compute(){
   const st = S.settings, rate = c => c==="دولار أمريكي"?1 : c==="ريال سعودي"?st.sar : st.kwd;
   const codes = new Set(S.shipments.map(s=>s.code));
   const exp = S.expenses.map(e => {
-    const usd = (num(e.amount)!=null && e.cur) ? num(e.amount)*rate(e.cur) : null;
+    const usd = (num(e.amount)!=null && e.cur) ? num(e.amount)*(num(e.rate) ?? rate(e.cur)) : null;
     const type = num(e.amount)==null ? "" : !e.code ? "عام" : codes.has(e.code) ? "شحنة" : "كود خاطئ";
     return {...e, usd, type};
   });
   const ship = {};
   S.shipments.forEach(s => {
     const qty=num(s.qty)||0, value = qty*(num(s.price)||0);
-    const shipUsd = (num(s.fee) ?? num(st.fee) ?? 0) * st.sar;
+    const shipUsd = (num(s.fee) ?? num(s.feeDef) ?? num(st.fee) ?? 0) * (num(s.sar) ?? st.sar);
     const other = exp.filter(e=>e.code===s.code && e.usd!=null).reduce((a,e)=>a+e.usd,0);
     const total = value+shipUsd+other;
     ship[s.code] = {...s, value, shipUsd, other, total, costKg: qty ? total/qty : null, sold:0, revenue:0, profit:0};
@@ -151,13 +157,13 @@ function compute(){
   const sales = S.sales.map(x => {
     const qty=num(x.qty), price=num(x.price);
     const totalK = (qty!=null && price!=null) ? qty*price : null;
-    const rev = totalK!=null ? totalK*st.kwd : null;
+    const k = num(x.kwd) ?? st.kwd, rev = totalK!=null ? totalK*k : null;
     const sh = ship[x.code];
     let cost=null, err=false;
     if (totalK!=null){ if (sh && sh.costKg!=null) cost = qty*sh.costKg; else err = true; }
     const profit = cost!=null ? rev-cost : null;
     if (sh){ sh.sold += qty||0; sh.revenue += rev||0; sh.profit += profit||0; }
-    return {...x, totalK, rev, cost, err, profit, profitK: profit!=null ? profit/st.kwd : null};
+    return {...x, totalK, rev, cost, err, profit, profitK: profit!=null ? profit/k : null};
   });
   Object.values(ship).forEach(s => { s.remaining=(num(s.qty)||0)-s.sold; s.margin = s.revenue ? s.profit/s.revenue : null; });
 
@@ -179,8 +185,9 @@ function compute(){
     const ms = sales.filter(s=>monthKey(s.date)===k);
     const general = exp.filter(e=>e.type==="عام" && monthKey(e.date)===k).reduce((a,e)=>a+(e.usd||0),0);
     const rev = ms.reduce((a,s)=>a+(s.rev||0),0), cost = ms.reduce((a,s)=>a+(s.cost||0),0), profit = ms.reduce((a,s)=>a+(s.profit||0),0);
+    const pRev = ms.filter(s=>s.profit!=null).reduce((a,s)=>a+(s.rev||0),0);
     return {k, qty:ms.reduce((a,s)=>a+(num(s.qty)||0),0), rev, cost, profit, general, net:profit-general,
-      netK: ms.reduce((a,s)=>a+(s.profitK||0),0) - general/st.kwd, margin: rev ? (profit-general)/rev : null};
+      netK: ms.reduce((a,s)=>a+(s.profitK||0),0) - general/st.kwd, margin: pRev ? (profit-general)/pRev : null};
   });
 
   const shipArr = Object.values(ship);
@@ -191,11 +198,13 @@ function compute(){
   wh.bal = wh.added - wh.out;
   const bought = shipArr.reduce((a,s)=>a+(num(s.qty)||0),0), sold = sales.reduce((a,s)=>a+(num(s.qty)||0),0);
   const revenue = sales.reduce((a,s)=>a+(s.rev||0),0), profit = sales.reduce((a,s)=>a+(s.profit||0),0);
+  const profitRev = sales.filter(s=>s.profit!=null).reduce((a,s)=>a+(s.rev||0),0);
   const general = exp.filter(e=>e.type==="عام").reduce((a,e)=>a+(e.usd||0),0);
   const cm = monthKey(today());
   const sum = { bought, sold, stock:bought-sold, shipCost:shipArr.reduce((a,s)=>a+s.total,0), revenue, profit, general,
-    net:profit-general, netPct: revenue ? (profit-general)/revenue : null,
-    due: traders.reduce((a,t)=>a+t.due,0),
+    net:profit-general, netPct: profitRev ? (profit-general)/profitRev : null,
+    /* المطلوب = مجموع اللي على التجار فقط؛ الدفع الزائد من تاجر ما يُخصم من ديون غيره */
+    due: traders.reduce((a,t)=>a+Math.max(0,t.due),0),
     monthProfit: sales.filter(s=>monthKey(s.date)===cm).reduce((a,s)=>a+(s.profit||0),0),
     monthGeneral: exp.filter(e=>e.type==="عام" && monthKey(e.date)===cm).reduce((a,e)=>a+(e.usd||0),0),
     alerts: [
@@ -229,12 +238,12 @@ function summary(C){
   const alerts = s.alerts.map(([t,n])=>`<div class="alert"><span>${t}</span><span class="pill ${n?"bad":"good"}">${n?n:"✓ صفر"}</span></div>`).join("");
   return `
   <div class="grid">
-    <div class="stat hero"><div class="k">صافي الربح</div><div class="v">${usd(s.net)}</div><div class="note">بعد خصم المصروفات العامة وأرباح الشركاء · نسبة ${pct(s.netPct)} من الإيراد</div></div>
+    <div class="stat hero"><div class="k">صافي الربح</div><div class="v">${usd(s.net)}</div><div class="note">بعد خصم المصروفات العامة · نسبة ${pct(s.netPct)} من الإيراد</div></div>
     <div class="stat"><div class="k">صافي ربح الشهر الحالي</div><div class="v ${sgn(s.monthNet)}">${usd(s.monthNet)}</div><div class="note">بعد خصم مصروفات عامة ${usd(s.monthGeneral)}</div></div>
     <div class="stat"><div class="k">ربح مبيعات الشهر الحالي</div><div class="v ${sgn(s.monthProfit)}">${usd(s.monthProfit)}</div><div class="note">قبل خصم المصروفات العامة</div></div>
     <div class="stat"><div class="k">المطلوب من التجار</div><div class="v">${kwd(s.due)}</div></div>
     <div class="stat"><div class="k">إيراد المبيعات</div><div class="v">${usd(s.revenue)}</div></div>
-    <div class="stat"><div class="k">ربح المبيعات</div><div class="v">${usd(s.profit)}</div><div class="note">قبل خصم الشركاء</div></div>
+    <div class="stat"><div class="k">ربح المبيعات</div><div class="v">${usd(s.profit)}</div><div class="note">قبل خصم المصروفات العامة</div></div>
     <div class="stat"><div class="k">المصروفات العامة</div><div class="v">${usd(s.general)}</div></div>
     <div class="stat"><div class="k">تكلفة الشحنات</div><div class="v">${usd(s.shipCost)}</div></div>
     <div class="stat"><div class="k">المشترى</div><div class="v">${kg(s.bought)}</div></div>
@@ -593,7 +602,7 @@ let editing = null;
 function openForm(col, id, preset){
   if (!canWrite && !id) return;
   const F=FORMS[col], rec = id ? S[col].find(r=>r.id===id) : null;
-  const base = rec || {date:today(), cur:"دينار أردني", pay:"آجل", ...(col==="shipments"?{code:"ش"+(S.shipments.length+1), price:400, wh:"نعم"}:{}),
+  const base = rec || {date:today(), cur:"دينار أردني", pay:"آجل", ...(col==="shipments"?{code:"ش"+(Math.max(S.shipments.length, ...S.shipments.map(s=>{const m=/^ش(\d+)$/.exec(s.code||""); return m?+m[1]:0;}))+1), price:400, wh:"نعم"}:{}),
     ...(col==="sales"&&S.shipments.length?{code:[...S.shipments].sort(byDateDesc)[0].code}:{}), ...(preset||{})};
   editing = {col, id: rec?rec.id:null};
   $("#modal").innerHTML = `<div class="sheet-bg" data-close><div class="sheet">
@@ -608,18 +617,19 @@ function openForm(col, id, preset){
 }
 function readForm(){
   const o={}; FORMS[editing.col].fields.forEach(([k,,t]) => { const v=$("#frm").elements[k].value.trim();
-    o[k] = t==="num" ? (v===""?null:(isNaN(+v.replace(",","."))?null:+v.replace(",","."))) : v; });
+    o[k] = t==="num" ? toNum(v) : v; });
   return o;
 }
 function liveCalc(){
   const c=$("#calc"); if(!c||!editing) return; const o=readForm(), st=S.settings;
   let t="";
   if (editing.col==="sales" && o.qty!=null && o.price!=null){
-    const tk=o.qty*o.price, r=tk*st.kwd;
+    const rec=editing.id?S.sales.find(x=>x.id===editing.id):null, tk=o.qty*o.price, r=tk*(num(rec&&rec.kwd) ?? st.kwd);
     const C=compute(), sh=C.ship[o.code]; const cost = sh&&sh.costKg!=null ? o.qty*sh.costKg : null;
     t=`الإجمالي ${kwd(tk)} = ${usd(r)}` + (cost!=null?` · الربح المتوقع ${usd(r-cost)}`:` · <b>اختر كود شحنة صحيح</b>`);
   } else if (editing.col==="shipments" && o.qty!=null && o.price!=null){
-    t=`قيمة العسل ${usd(o.qty*o.price)} · الشحن ${usd((o.fee??st.fee)*st.sar)}`;
+    const rec=editing.id?S.shipments.find(x=>x.id===editing.id):null;
+    t=`قيمة العسل ${usd(o.qty*o.price)} · الشحن ${usd((o.fee ?? num(rec&&rec.feeDef) ?? num(st.fee) ?? 0)*(num(rec&&rec.sar) ?? st.sar))}`;
     if (o.wh==="نعم"){ const old=editing.id?S.shipments.find(s=>s.id===editing.id):null;
       const bal=compute().wh.bal + (old&&old.wh==="نعم"?(num(old.qty)||0):0) - o.qty;
       t+=`<br>المستودع بعد الشحنة: <b class="${bal< -1e-9?"neg":""}">${kg(bal)}</b>${bal< -1e-9?" — أكثر من الموجود!":""}`; }
@@ -674,9 +684,19 @@ async function saveRecord(){
   if (need.some(k=>o[k]==null||o[k]==="")) { toast("أكمل الحقول الأساسية"); return; }
   if (col==="shipments" && S.shipments.some(s=>s.code===o.code && s.id!==editing.id)) { toast("هذا الكود مستخدم"); return; }
   const id = editing.id || newId(col==="warehouse"?"w":col[0]);
+  const old = editing.id ? S[col].find(r=>r.id===editing.id) : null, st = S.settings;
   const doc = {...o, id};
+  /* سعر الصرف وقت التسجيل يُحفظ مع السجل (السجلات القديمة تبقى على سعر الإعدادات) */
+  if (col==="sales") doc.kwd = num(old&&old.kwd) ?? st.kwd;
+  if (col==="expenses"){ const r = o.cur==="دولار أمريكي"?1 : o.cur==="ريال سعودي"?st.sar : st.kwd;
+    doc.rate = (old && old.cur===o.cur && num(old.rate)!=null) ? num(old.rate) : r; }
+  if (col==="shipments"){ doc.sar = num(old&&old.sar) ?? st.sar; doc.feeDef = num(old&&old.feeDef) ?? st.fee; }
+  const ops = [{col, id, data:doc}];
+  if (col==="shipments" && old && old.code && old.code!==o.code)
+    ["sales","expenses"].forEach(c => S[c].filter(r=>r.code===old.code).forEach(r => ops.push({col:c, id:r.id, data:{...r, code:o.code}})));
   closeModal();
-  await write(()=>db.collection(col).doc(id).set(doc), "تم الحفظ ✓");
+  await write(()=> ops.length>1 ? db.bulk(ops) : db.collection(col).doc(id).set(doc),
+    ops.length>1 ? `تم الحفظ ✓ — وتعدّل الكود في ${ops.length-1} سجل` : "تم الحفظ ✓");
 }
 async function saveSettings(patch){
   const next={...S.settings, ...patch};
@@ -714,8 +734,9 @@ document.addEventListener("click", e => {
   if (t.dataset.quick){ openForm(t.dataset.quick, null, {trader:detail}); return; }
   if (t.id==="fab"){ openForm(view); return; }
   if (t.id==="del"){ const {col,id}=editing; confirmBox("حذف هذا السجل نهائياً؟", ()=>{ closeModal(); write(()=>db.collection(col).doc(id).delete(), "تم الحذف"); }); return; }
-  if (t.dataset.savesettings!==undefined){ const p={sar:num($("#s_sar").value),kwd:num($("#s_kwd").value),fee:num($("#s_fee").value)};
-    if (!p.sar||!p.kwd){ toast("أدخل أسعاراً صحيحة"); return; } saveSettings(p); return; }
+  if (t.dataset.savesettings!==undefined){ const p={sar:toNum($("#s_sar").value),kwd:toNum($("#s_kwd").value),fee:toNum($("#s_fee").value)};
+    if (!p.sar||!p.kwd){ toast("أدخل أسعاراً صحيحة"); return; }
+    if (p.fee==null){ toast("أدخل رسوم الشحن الافتراضية (اكتب 0 لو ما في رسوم)"); return; } saveSettings(p); return; }
   if (t.dataset.addtrader!==undefined){ const n=$("#newTrader").value.trim(); if(!n) return; if(S.settings.traders.includes(n)){toast("موجود");return;}
     saveSettings({traders:[...S.settings.traders,n]}); return; }
   if (t.dataset.deltrader){ const i=+t.dataset.deltrader, n=S.settings.traders[i];
