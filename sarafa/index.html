@@ -136,6 +136,7 @@ const C = window.Core, T = C.T;
 const DEF = {currencies:['ريال يمني','ريال سعودي','دولار أمريكي','دينار أردني'],clients:Array(20).fill(''),exchangers:Array(8).fill(''),openClients:Array.from({length:20},()=>[0,0,0,0]),openEx:Array.from({length:8},()=>[0,0,0,0]),personal:Array(20).fill(false),rates:[530,3.81,1,0.709]};
 const SH = {'ريال يمني':'ر.ي','ريال سعودي':'ر.س','دولار أمريكي':'$','دينار أردني':'د.أ'};
 const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+let cfgDirty = false; // تعديلات في الإعدادات ما انحفظت
 let db = null, cfg = structuredClone(DEF), txs = [], O = null, view = 'ops', readOnly = false;
 let flt = {q:'', type:'', month:''}, shown = 60, allMonths = false, allPers = false, stmt = {kind:'c', i:0};
 const $ = id => document.getElementById(id);
@@ -147,6 +148,8 @@ const sh = c => SH[c] || c || '';
 const monthName = m => { const [y,mo]=m.split('-'); return MN[+mo-1]+' '+y; };
 const todayISO = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const idOf = seq => 'r' + String(seq).padStart(4,'0');
+// رقم فريد لكل عملية جديدة: نفس الرقم من جهازين ما يكتب فوق بعض
+const newId = seq => idOf(seq) + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(toast.h); toast.h=setTimeout(()=>e.classList.remove('on'),2200); }
 
 function recompute(){ O = C.overview(txs, cfg); render(); }
@@ -199,7 +202,7 @@ function opsView(){
 /* ---------- الأرصدة ---------- */
 function balancesView(){
   const curM = todayISO().slice(0,7);
-  const ms = C.monthly(O.txs, cfg, C.monthList()).filter(r => r.m <= curM || r.mine || r.exc);
+  const ms = C.monthly(O.txs, cfg, C.monthList(O.txs, curM)).filter(r => r.m <= curM || r.mine || r.exc);
   const tot = ms.reduce((a,r)=>({mine:a.mine+r.mine,exc:a.exc+r.exc,net:a.net+r.net}),{mine:0,exc:0,net:0});
   const cur = cfg.currencies;
   const clientRows = cfg.clients.map((n,i)=>n&&!C.isPersonal(cfg,i)?`<tr class="link" data-c="${i}"><td>${esc(n)}</td>${O.clients[i].map(x=>`<td class="n">${sgn(x.bal)}</td>`).join('')}</tr>`:'').join('');
@@ -367,12 +370,12 @@ function render(){
   if (view==='ops') v.innerHTML = opsView();
   else if (view==='balances') v.innerHTML = balancesView();
   else if (view==='statements') v.innerHTML = statementsView();
-  else { if (document.activeElement && v.contains(document.activeElement) && view==='settings' && v.dataset.v==='settings') return; v.innerHTML = settingsView(); }
+  else { if (v.dataset.v==='settings' && (cfgDirty || (document.activeElement && v.contains(document.activeElement)))) return; v.innerHTML = settingsView(); }
   v.dataset.v = view;
   if (focusId==='q') { const q=$('q'); q.focus(); q.setSelectionRange(q.value.length,q.value.length); }
   window.scrollTo(0, sy);
 }
-function go(v){ view=v; if (location.hash!=='#'+v) history.replaceState(null,'','#'+v); window.scrollTo(0,0); render(); }
+function go(v){ if (v!==view) cfgDirty = false; view=v; if (location.hash!=='#'+v) history.replaceState(null,'','#'+v); window.scrollTo(0,0); render(); }
 
 /* ---------- نموذج العملية ---------- */
 let editing = null;
@@ -396,14 +399,21 @@ function openForm(t){
    <div class="f" id="fmanBox" style="margin-top:8px;${C.isNum(e.mine)?'':'display:none'}"><label>عمولتي (يدوي)</label><div class="numwrap"><input id="fminev" inputmode="decimal" value="${C.isNum(e.mine)?e.mine:''}"><button type="button" class="pm" data-pm="fminev" aria-label="تغيير الإشارة">±</button></div></div>
    <div class="g2" style="margin-top:12px"><div class="f"><label>عمولة الصراف</label><div class="numwrap"><input id="fexc" inputmode="decimal" value="${e.exc??''}"><button type="button" class="pm" data-pm="fexc" aria-label="تغيير الإشارة">±</button></div></div>
    <div class="f"><label>عملة عمولة الصراف</label>${sel('fexcur',cur,e.excCur)}</div></div>
-   <div class="f"><label>تحميل عمولة الصراف على العميل؟</label>${sel('fch',['نعم','لا'],e.charge)}</div>
+   <div class="f"><label>تحميل عمولة الصراف على العميل؟ <span class="sub">(الفارغ = لا)</span></label>${sel('fch',['نعم','لا'],e.charge)}</div>
    <div class="f"><label>ملاحظات</label><input id="fnote" value="${esc(e.note??'')}"></div>
    <div class="acts"><button class="btn pri" id="fsave">حفظ</button><button class="btn" id="fcancel">إلغاء</button>${t?'<button class="btn dng" id="fdel">حذف</button>':''}</div>
    <div id="fdelc"></div>`;
   $('sheet').classList.add('open');
   markNeg(); upMine();
 }
-const pnum = v => { v = String(v).trim().replace(/[−–—]/g,'-').replace(/٫/g,'.').replace(/,/g,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)); if (v==='') return null; const n = Number(v); return isFinite(n)?n:NaN; };
+const pnum = v => {
+  v = String(v).trim().replace(/\s+/g,'').replace(/[−–—]/g,'-').replace(/٫/g,'.').replace(/[٬،]/g,',')
+    .replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  if (v==='') return null;
+  // 1,500 أو 1,250,000 = فاصل آلاف · 1,5 = كسر عشري
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(v)) v = v.replace(/,/g,'');
+  else if (/^-?\d*,\d+$/.test(v)) v = v.replace(',','.');
+  const n = Number(v); return v.includes(',') ? NaN : isFinite(n)?n:NaN; };
 function readForm(){
   const e = editing, o = {seq:e.seq};
   o.type = $('ftype').querySelector('.on').textContent;
@@ -426,13 +436,15 @@ function upMine(){
 }
 async function saveTx(){
   const o = readForm(); if (!o) return toast('تأكد من كتابة الأرقام بشكل صحيح');
-  if (!o.seq) { const mx = txs.reduce((m,t)=>Math.max(m,t.seq||0),4); o.seq = mx+1; }
-  const id = idOf(o.seq); $('fsave').disabled = true;
+  let id;
+  if (!o.seq) { const mx = txs.reduce((m,t)=>Math.max(m,t.seq||0),4); o.seq = mx+1; id = newId(o.seq); }
+  else id = editing._id || idOf(o.seq);
+  $('fsave').disabled = true;
   try { await db.collection('tx').doc(id).set(o); closeSheet(); toast('تم الحفظ'); }
   catch(err){ handleErr(err); $('fsave').disabled = false; }
 }
 async function delTx(){
-  try { await db.collection('tx').doc(idOf(editing.seq)).delete(); closeSheet(); toast('تم الحذف'); } catch(err){ handleErr(err); }
+  try { await db.collection('tx').doc(editing._id || idOf(editing.seq)).delete(); closeSheet(); toast('تم الحذف'); } catch(err){ handleErr(err); }
 }
 function closeSheet(){ $('sheet').classList.remove('open'); editing = null; }
 function handleErr(err){
@@ -450,7 +462,7 @@ async function saveCfg(){
     for (const el of document.querySelectorAll(`[data-${key}o]`)) { const [i,k]=el.getAttribute(`data-${key}o`).split('-').map(Number); const v=pnum(el.value); if (Number.isNaN(v)) return toast('رصيد افتتاحي غير صحيح'); n[open][i][k]=v||0; }
   }
   n.personal = Array.from({length:20},(_,i)=>{ const el=document.querySelector(`[data-cp="${i}"]`); return el ? el.checked : !!(cfg.personal||[])[i]; });
-  try { $('saveCfg').disabled = true; await db.doc('app/config').set(n); toast('تم حفظ الإعدادات'); } catch(err){ handleErr(err); }
+  try { $('saveCfg').disabled = true; await db.doc('app/config').set(n); cfgDirty = false; toast('تم حفظ الإعدادات'); render(); } catch(err){ handleErr(err); }
   finally { const b=$('saveCfg'); if (b) b.disabled = false; }
 }
 
@@ -463,7 +475,7 @@ async function exportXlsx(){
     const blob = await C.buildXlsx(tpl, txs, cfg);
     const dl = await claude.use('downloads');
     if (!dl) { toast('التنزيل غير متاح هنا'); return; }
-    await dl.save({filename:'حساباتي ' + todayISO() + '.xlsx', data: blob});
+    await dl.save({filename:'العلاء للصرافة والتحويلات ' + todayISO() + '.xlsx', data: blob});
     toast('تم التصدير');
   } catch(err){ if (!err || err.code!=='declined') toast('تعذّر التصدير'); }
   finally { b.disabled = false; b.textContent = 'تصدير إلى Excel (نفس ملفك بالضبط)'; }
@@ -517,10 +529,11 @@ $('panel').addEventListener('click', e => {
 function markNeg(){ for (const id of ['famt','fminev','fexc']) { const x=$(id); if (x) x.classList.toggle('isneg', x.value.trim().startsWith('-')); } }
 $('panel').addEventListener('input', e => { if (e.target.id==='fman') $('fmanBox').style.display = e.target.checked?'':'none'; markNeg(); upMine(); });
 $('panel').addEventListener('change', e => { if (e.target.id==='stFrom'||e.target.id==='stTo') { stp = {from:$('stFrom').value, to:$('stTo').value}; stRefresh(); return; } upMine(); });
-$('view').addEventListener('input', e => { if (e.target.id==='q') { flt.q = e.target.value; shown = 60; render(); } });
+$('view').addEventListener('input', e => { if (view==='settings' && e.target.closest('.grid-in,[data-rate]')) cfgDirty = true; if (e.target.id==='q') { flt.q = e.target.value; shown = 60; render(); } });
 $('view').addEventListener('change', e => {
   if (e.target.id==='fm') { flt.month = e.target.value; shown = 60; render(); }
   if (e.target.id==='sn') { stmt.i = +e.target.value; render(); }
+  if (view==='settings' && e.target.matches('[data-cp]')) cfgDirty = true;
   if (e.target.id==='impf' && e.target.files[0]) { pickImport(e.target.files[0]); e.target.value=''; }
 });
 $('view').addEventListener('click', e => {
@@ -545,6 +558,21 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') closeSheet(); 
 window.addEventListener('hashchange', () => { const h=location.hash.slice(1); if (['ops','balances','statements','settings'].includes(h) && h!==view) { view=h; render(); } });
 { const h=location.hash.slice(1); if (['ops','balances','statements','settings'].includes(h)) view=h; }
 
+/* ---------- عمليتين بنفس الرقم (من جهازين) ---------- */
+// تبقى العمليتين، والثانية تاخذ رقم جديد في آخر السجل. الترتيب ثابت فكل الأجهزة توصل لنفس النتيجة
+let fixing = false;
+function fixDupSeq(){
+  if (fixing || readOnly || !db) return;
+  const by = new Map(); for (const t of txs) { const k = +t.seq || 0; if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
+  const extra = []; for (const [k, g] of by) if (k && g.length > 1) { g.sort((a,b)=>a._id<b._id?-1:a._id>b._id?1:0); extra.push(...g.slice(1)); }
+  if (!extra.length) return;
+  extra.sort((a,b)=>(a.seq-b.seq)||(a._id<b._id?-1:1));
+  let mx = txs.reduce((m,t)=>Math.max(m,+t.seq||0),4);
+  fixing = true;
+  const list = extra.map(t => { const {_id,_eff,_mine,...data} = t; data.seq = ++mx; t.seq = data.seq; return {col:'tx', id:_id, data}; });
+  db.bulk(list).catch(()=>{}).finally(()=>{ fixing = false; });
+}
+
 /* ---------- البيانات ---------- */
 O = C.overview([], cfg); render();
 (async () => {
@@ -561,6 +589,7 @@ O = C.overview([], cfg); render();
   }, err => { clearTimeout(timer); $('sync').textContent = 'خطأ في الاتصال'; });
   db.collection('tx').onSnapshot(s => {
     txs = s.docs.map(d => ({...d.data(), _id:d.id}));
+    fixDupSeq();
     if (!s.metadata.fromCache) { gotT = true; done(); }
     recompute();
   }, err => { clearTimeout(timer); $('sync').textContent = 'خطأ في الاتصال'; });

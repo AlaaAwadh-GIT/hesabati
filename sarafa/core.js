@@ -6,6 +6,8 @@
   const nk = s => String(s).replace(/[​-‏‪-‮⁦-⁩﻿ـ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   const eq = (a, b) => typeof a === 'string' && typeof b === 'string' && nk(a) === nk(b);
 
+  // عمولة الصراف تنحمّل على العميل فقط إذا كان الاختيار «نعم» — الفارغ يعتبر «لا»
+  const charged = t => typeof t.charge === 'string' && nk(t.charge) === 'نعم';
   function mineVal(t) {
     if (isNum(t.mine)) return t.mine;
     if (t.type === T.TR && isNum(t.amt) && isNum(t.pct)) return t.amt * t.pct;
@@ -29,7 +31,7 @@
     return cfg.currencies.map((c, k) => {
       const owed = sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.cur, c), t => t.amt)
         + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.cur, c), t => t._mine)
-        + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.excCur, c) && t.charge !== 'لا', t => t.exc);
+        + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.excCur, c) && charged(t), t => t.exc);
       const paid = sum(txs, t => eq(t.client, n) && t.type === T.PC && eq(t.cur, c), t => t.amt);
       const open = +(cfg.openClients[i] || [])[k] || 0;
       const comm = sum(txs, t => eq(t.client, n) && eq(t.cur, c), t => t._mine);
@@ -45,7 +47,7 @@
       for (const t of list) {
         let deb = 0, cred = 0, desc = '', comm = 0;
         if (t.type === T.TR && eq(t.cur, c)) { if (isNum(t.amt)) deb += t.amt; if (isNum(t._mine)) comm += t._mine; desc = 'تحويل'; }
-        if (t.type === T.TR && eq(t.excCur, c) && t.charge !== 'لا' && isNum(t.exc)) { comm += t.exc; desc = desc || 'عمولة تحويل'; }
+        if (t.type === T.TR && eq(t.excCur, c) && charged(t) && isNum(t.exc)) { comm += t.exc; desc = desc || 'عمولة تحويل'; }
         deb += comm;
         if (t.type === T.PC && eq(t.cur, c) && isNum(t.amt)) { cred += t.amt; desc = 'سداد'; }
         if (!desc || (!deb && !cred)) continue;
@@ -85,33 +87,44 @@
   // حساب شخصي: حوالاتي أنا (حوالات شخصية) — لا تدخل في أرصدة العملاء
   const isPersonal = (cfg, i) => !!(cfg.personal && cfg.personal[i]) && !!cfg.clients[i];
   // حوالات شخصية لكل شهر: مجموع التحويلات (المبلغ + أي عمولة محمّلة) لكل عملة، ومجموعها بالدولار
+  const personalNames = cfg => cfg.clients.filter((n, i) => isPersonal(cfg, i));
+  const isPersonalTx = (cfg, t, names) => (names || personalNames(cfg)).some(n => eq(t.client, n));
   function personalMonthly(txs, cfg, months) {
     const r = cfg.rates.map(x => +x || 1);
-    const names = cfg.clients.filter((n, i) => isPersonal(cfg, i));
-    const mine = t => names.some(n => eq(t.client, n)) && t.type === T.TR;
+    const names = personalNames(cfg);
+    const mine = t => isPersonalTx(cfg, t, names) && t.type === T.TR;
     return months.map(m => {
       const inM = t => mine(t) && monthKey(t._eff) === m;
       const byCur = cfg.currencies.map(c =>
         sum(txs, t => inM(t) && eq(t.cur, c), t => t.amt)
         + sum(txs, t => inM(t) && eq(t.cur, c), t => t._mine)
-        + sum(txs, t => inM(t) && eq(t.excCur, c) && t.charge !== 'لا', t => t.exc));
+        + sum(txs, t => inM(t) && eq(t.excCur, c), t => t.exc));
       return { m, byCur, usd: byCur.reduce((s, v, k) => s + v / r[k], 0), n: txs.filter(inM).length };
     });
   }
   function monthKey(iso) { return iso ? iso.slice(0, 7) : ''; }
   function monthly(txs, cfg, months) {
     const r = cfg.rates.map(x => +x || 1);
+    const pn = personalNames(cfg);
     return months.map(m => {
       const inM = t => monthKey(t._eff) === m;
       let mine = 0, exc = 0;
       cfg.currencies.forEach((c, k) => {
         mine += sum(txs, t => inM(t) && eq(t.cur, c), t => t._mine) / r[k];
-        exc += sum(txs, t => inM(t) && eq(t.excCur, c) && t.type === T.TR && t.charge !== 'نعم', t => t.exc) / r[k];
+        exc += sum(txs, t => inM(t) && eq(t.excCur, c) && t.type === T.TR && !charged(t) && !isPersonalTx(cfg, t, pn), t => t.exc) / r[k];
       });
       return { m, mine, exc, net: mine - exc };
     });
   }
-  function monthList() { const a = []; for (let i = 0; i < 15; i++) { const y = 2026 + Math.floor((9 + i) / 12), mo = (9 + i) % 12 + 1; a.push(y + '-' + String(mo).padStart(2, '0')); } return a; }
+  // كل الأشهر من أول عملية إلى الشهر الحالي (أو آخر عملية إن كانت بعده)
+  function monthList(txs, cur) {
+    const ms = (txs || []).map(t => monthKey(t._eff)).filter(Boolean).sort();
+    let from = ms[0] || cur, to = ms.length && ms[ms.length - 1] > cur ? ms[ms.length - 1] : cur;
+    if (!from || from > to) from = to;
+    const a = []; let [y, m] = from.split('-').map(Number); const [ty, tm] = to.split('-').map(Number);
+    while (y < ty || (y === ty && m <= tm)) { a.push(y + '-' + String(m).padStart(2, '0')); if (++m > 12) { m = 1; y++; } }
+    return a;
+  }
 
   /* ---------------- تصدير Excel ---------------- */
   const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -234,6 +247,8 @@
     for (let i = 0; i < 20; i++) { op[6 + i] = {}; for (let k = 0; k < 4; k++) { const v = +(cfg.openClients[i] || [])[k] || 0; op[6 + i][CC[k]] = v || null; } }
     for (let i = 0; i < 8; i++) { op[29 + i] = {}; for (let k = 0; k < 4; k++) { const v = +(cfg.openEx[i] || [])[k] || 0; op[29 + i][CC[k]] = v || null; } }
     const bal = {}; for (let k = 0; k < 4; k++) bal[4 + k] = { O: +cfg.rates[k] || 1 };
+    { const d = new Date(); let y = d.getFullYear(), m = d.getMonth() + 1 - 14; while (m < 1) { m += 12; y--; }
+      for (let j = 0; j < 15; j++) { (bal[4 + j] = bal[4 + j] || {}).I = serial(y + '-' + String(m).padStart(2, '0') + '-01'); if (++m > 12) { m = 1; y++; } } }
     const plan = { [template.sheets.main]: main, [template.sheets.set]: set, [template.sheets.open]: op, [template.sheets.bal]: bal };
     // أسماء صفحات العملاء والصرافين = الأسماء في الإعدادات
     const used = new Set(['الرئيسية', 'الأرصدة', 'الإعدادات', 'الأرصدة الافتتاحية']), ren = {};
@@ -254,7 +269,7 @@
       }
       if (plan[e.name] || /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name)) {
         let raw = e.method === 8 ? await inflate(e.data) : e.data;
-        let x = grow(renameAll(new TextDecoder().decode(raw)));
+        let x = grow(renameAll(new TextDecoder().decode(raw))).replace(/(الرئيسية!\$K\$5:\$K\$\d+,")&lt;&gt;لا"/g, '$1نعم"');
         if (e.name === template.sheets.main && LAST > 1004) x = extendMain(x, LAST);
         if (plan[e.name]) x = editSheet(x, plan[e.name]);
         const u8 = new TextEncoder().encode(x);
@@ -329,7 +344,9 @@
     }
     const cfg = JSON.parse(JSON.stringify(baseCfg));
     const nm = v => v == null ? '' : String(v);
+    const pers = (baseCfg.clients || []).filter((n, i) => n && baseCfg.personal && baseCfg.personal[i]);
     for (let i = 0; i < 20; i++) cfg.clients[i] = nm(val(S, 'B' + (4 + i)));
+    cfg.personal = cfg.clients.map(n => !!n && pers.some(p => eq(p, n)));
     for (let i = 0; i < 8; i++) cfg.exchangers[i] = nm(val(S, 'C' + (4 + i)));
     const CC = 'BCDE';
     for (let i = 0; i < 20; i++) cfg.openClients[i] = [0, 1, 2, 3].map(k => num(val(P, CC[k] + (6 + i))) || 0);
@@ -337,5 +354,5 @@
     for (let k = 0; k < 4; k++) { const v = num(val(B, 'O' + (4 + k))); if (v) cfg.rates[k] = v; }
     return { cfg, txs };
   }
-  G.Core = { T, isNum, eq, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement };
+  G.Core = { T, isNum, eq, charged, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement };
 })(typeof window !== 'undefined' ? window : globalThis);
