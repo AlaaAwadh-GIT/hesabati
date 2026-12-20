@@ -36,6 +36,29 @@
       return { owed, paid, open, bal: owed - paid + open, comm };
     });
   }
+  // كشف حساب عميل للإرسال: لكل عملة رصيد سابق + الحركات + الرصيد الجاري. from/to بصيغة YYYY-MM-DD (اختياري)
+  function clientStatement(txs, cfg, i, from, to) {
+    const n = cfg.clients[i]; if (!n) return null;
+    const list = withEff(txs.filter(t => eq(t.client, n)));
+    const secs = cfg.currencies.map((c, k) => {
+      let open = +(cfg.openClients[i] || [])[k] || 0, bal = open; const rows = [];
+      for (const t of list) {
+        let deb = 0, cred = 0, desc = '', comm = 0;
+        if (t.type === T.TR && eq(t.cur, c)) { if (isNum(t.amt)) deb += t.amt; if (isNum(t._mine)) comm += t._mine; desc = 'تحويل'; }
+        if (t.type === T.TR && eq(t.excCur, c) && t.charge !== 'لا' && isNum(t.exc)) { comm += t.exc; desc = desc || 'عمولة تحويل'; }
+        deb += comm;
+        if (t.type === T.PC && eq(t.cur, c) && isNum(t.amt)) { cred += t.amt; desc = 'سداد'; }
+        if (!desc || (!deb && !cred)) continue;
+        const d = t._eff || '';
+        if (from && d < from) { open += deb - cred; bal = open; continue; }
+        if (to && d && d > to) continue;
+        bal += deb - cred;
+        rows.push({ date: t.date || t._eff || t.dateRaw || '', desc, amt: t.type === T.TR && eq(t.cur, c) && isNum(t.amt) ? t.amt : null, comm, deb, cred, bal, note: t.note == null ? '' : String(t.note) });
+      }
+      return { cur: c, open, rows, bal };
+    }).filter(x => x.cur && (x.rows.length || Math.abs(x.bal) > 1e-9));
+    return { name: n, from: from || '', to: to || '', secs };
+  }
   function exBal(txs, cfg, i) {
     const n = cfg.exchangers[i]; if (!n) return null;
     return cfg.currencies.map((c, k) => {
@@ -314,5 +337,5 @@
     for (let k = 0; k < 4; k++) { const v = num(val(B, 'O' + (4 + k))); if (v) cfg.rates[k] = v; }
     return { cfg, txs };
   }
-  G.Core = { T, isNum, eq, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal };
+  G.Core = { T, isNum, eq, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -100,6 +100,17 @@ nav.tabs svg{width:22px;height:22px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.stack td.n{text-align:start}.hero{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<style>
+#prt{display:none}
+.stp{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;color:#111;background:#fff;direction:rtl;padding:12px}
+.stp h1{font-size:20px;margin:0 0 2px}.stp .meta{color:#555;font-size:13px;margin-bottom:12px}
+.stp h2{font-size:16px;margin:16px 0 6px;border-bottom:2px solid #c9a227;padding-bottom:4px}
+.stp table{width:100%;border-collapse:collapse;font-size:13px}.stp th,.stp td{border:1px solid #ccc;padding:5px 6px;text-align:start}
+.stp th{background:#f3f0e6}.stp td.n{text-align:left;direction:ltr;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stp .fin{margin-top:6px;font-weight:700}.stp .foot{margin-top:18px;color:#777;font-size:12px}
+.stpv{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+@media print{body>*:not(#prt){display:none!important}#prt{display:block!important}body{background:#fff!important}@page{margin:12mm}}
+</style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -117,6 +128,7 @@ nav.tabs svg{width:22px;height:22px}
 </nav>
 <div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
 <div class="toast" id="toast"></div>
+<div id="prt"></div>
 <script src="core.js"></script>
 <script>
 {
@@ -254,8 +266,74 @@ function statementsView(){
   return `<h2>${isC?'كشف حساب عميل':'كشف حساب صراف'}</h2>
     <div class="bar"><div class="chips"><button class="chip ${isC?'on':''}" data-k="c">عميل</button><button class="chip ${!isC?'on':''}" data-k="x">صراف</button></div>
     <select id="sn">${opts}</select></div>
-    <div class="note">${isC?'الرصيد الموجب = على العميل لي.':'الرصيد الموجب = على الصراف لي، السالب = عليّ للصراف.'}</div>${body}`;
+    <div class="note">${isC?'الرصيد الموجب = على العميل لي.':'الرصيد الموجب = على الصراف لي، السالب = عليّ للصراف.'}</div>
+    ${isC&&n?'<div class="acts" style="margin-bottom:12px"><button class="btn gold" id="stSend">كشف حساب للعميل (إرسال / PDF)</button></div>':''}${body}`;
 }
+
+/* ---------- كشف حساب للعميل ---------- */
+let stp = {from:'', to:''};
+const dmy = d => /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split('-').reverse().join('/') : (d||'');
+const n2 = v => fmt(v);
+function stData(){ return C.clientStatement(txs, cfg, stmt.i, stp.from, stp.to); }
+const owesTxt = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : v > 0 ? `${n2(v)} ${c} عليك` : `${n2(-v)} ${c} لك`;
+const perTxt = S => `${S.from ? 'من ' + dmy(S.from) : 'من البداية'} ${S.to ? 'إلى ' + dmy(S.to) : 'حتى اليوم'}`;
+function stHTML(S){
+  const per = S.from || S.to ? 'الفترة: ' + perTxt(S) : 'كل الفترة';
+  const head = x => S.from ? `<tr><td></td><td>رصيد سابق</td><td></td><td></td><td class="n">${n2(x.open)}</td></tr>`
+    : (x.open ? `<tr><td></td><td>رصيد افتتاحي</td><td></td><td></td><td class="n">${n2(x.open)}</td></tr>` : '');
+  const row = r => `<tr><td class="n">${esc(dmy(r.date))}</td><td>${esc(r.desc)}${r.amt != null && r.comm ? ` <span style="color:#666">(${n2(r.amt)} + عمولة ${n2(r.comm)})</span>` : ''}${r.note ? ' — ' + esc(r.note) : ''}</td><td class="n">${r.deb ? n2(r.deb) : ''}</td><td class="n">${r.cred ? n2(r.cred) : ''}</td><td class="n">${n2(r.bal)}</td></tr>`;
+  const secs = S.secs.length ? S.secs.map(x => `<h2>${esc(x.cur)}</h2>
+   <table><thead><tr><th>التاريخ</th><th>البيان</th><th>عليك</th><th>دفعت</th><th>الرصيد</th></tr></thead><tbody>
+   ${head(x)}${x.rows.map(row).join('')}</tbody></table><div class="fin">الرصيد: ${esc(owesTxt(x.bal, x.cur))}</div>`).join('')
+    : '<p>لا توجد حركات في هذه الفترة.</p>';
+  return `<div class="stp"><h1>كشف حساب: ${esc(S.name)}</h1>
+  <div class="meta">العلاء للصرافة والتحويلات · ${per} · تاريخ الكشف ${dmy(todayISO())}</div>${secs}
+  <div class="foot">الرصيد الموجب = مبلغ عليك.</div></div>`;
+}
+function stText(S){
+  const L = [`*كشف حساب: ${S.name}*`, `العلاء للصرافة والتحويلات — ${dmy(todayISO())}`];
+  if (S.from || S.to) L.push('الفترة: ' + perTxt(S));
+  for (const x of S.secs) {
+    L.push('', `*${x.cur}*`);
+    if (S.from || x.open) L.push(`${S.from ? 'رصيد سابق' : 'رصيد افتتاحي'}: ${n2(x.open)}`);
+    for (const r of x.rows) L.push(`• ${dmy(r.date)} ${r.desc}${r.amt != null && r.comm ? ` ${n2(r.amt)} + عمولة ${n2(r.comm)}` : ''}: ${r.deb ? 'عليك ' + n2(r.deb) : 'دفعت ' + n2(r.cred)}${r.note ? ` (${r.note})` : ''}`);
+    L.push(`*الرصيد: ${owesTxt(x.bal, x.cur)}*`);
+  }
+  if (!S.secs.length) L.push('', 'لا توجد حركات.');
+  return L.join('\n');
+}
+function openStatement(){
+  const S = stData(); if (!S) return;
+  $('panel').innerHTML = `<h3>كشف حساب للعميل: ${esc(S.name)}</h3>
+   <div class="g2"><div class="f"><label>من تاريخ (اختياري)</label><input id="stFrom" type="date" value="${stp.from}"></div>
+   <div class="f"><label>إلى تاريخ (اختياري)</label><input id="stTo" type="date" value="${stp.to}"></div></div>
+   <div class="chips"><button class="chip" data-sp="all">كل الفترة</button><button class="chip" data-sp="m">هذا الشهر</button><button class="chip" data-sp="pm">الشهر الماضي</button></div>
+   <div class="stpv" id="stPrev">${stHTML(S)}</div>
+   <div class="acts"><button class="btn pri" id="stShare">إرسال كنص (واتساب…)</button><button class="btn gold" id="stPdf">حفظ PDF / طباعة</button><button class="btn" id="fcancel">إغلاق</button></div>`;
+  $('sheet').classList.add('open');
+}
+function stRefresh(){ const S = stData(); if (S && $('stPrev')) $('stPrev').innerHTML = stHTML(S); }
+function stPeriod(k){
+  const d = new Date(); let y = d.getFullYear(), m = d.getMonth();
+  if (k === 'all') stp = {from:'', to:''};
+  else {
+    if (k === 'pm') { m--; if (m < 0) { m = 11; y--; } }
+    const ym = y + '-' + String(m + 1).padStart(2, '0');
+    stp = {from: ym + '-01', to: ym + '-' + String(new Date(y, m + 1, 0).getDate()).padStart(2, '0')};
+  }
+  $('stFrom').value = stp.from; $('stTo').value = stp.to; stRefresh();
+}
+async function stShare(){
+  const t = stText(stData());
+  try { if (navigator.share) { await navigator.share({text: t}); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(t); toast('تم نسخ الكشف — الصقه في واتساب'); } catch (e) { toast('تعذّر النسخ'); }
+}
+function stPdf(){
+  const S = stData(); $('prt').innerHTML = stHTML(S);
+  const old = document.title; document.title = 'كشف حساب ' + S.name + ' ' + todayISO();
+  setTimeout(() => { window.print(); document.title = old; }, 50);
+}
+
 
 /* ---------- الإعدادات ---------- */
 function settingsView(){
@@ -341,6 +419,7 @@ function readForm(){
   return o;
 }
 function upMine(){
+  if (!$('fmine')) return;
   const o = readForm();
   $('fmine').textContent = o ? (C.mineVal(o)==null ? '—' : fmt(C.mineVal(o))) : 'رقم غير صحيح';
   $('fminecur').textContent = o ? sh(o.cur) : '';
@@ -426,6 +505,9 @@ $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.pm) { const inp = $(b.dataset.pm); let v = inp.value.trim(); v = v.startsWith('-') ? v.slice(1) : (v ? '-' + v : '-'); inp.value = v; markNeg(); upMine(); return; }
   if (b.parentElement.id==='ftype') { for (const x of b.parentElement.children) x.classList.toggle('on', x===b); upMine(); }
+  else if (b.id==='stShare') stShare();
+  else if (b.id==='stPdf') stPdf();
+  else if (b.dataset.sp) stPeriod(b.dataset.sp);
   else if (b.id==='fsave') saveTx();
   else if (b.id==='fcancel') closeSheet();
   else if (b.id==='fdel') $('fdelc').innerHTML = `<div class="banner" style="margin-top:10px">حذف هذه العملية نهائياً؟ <div class="acts"><button class="btn dng" id="fdelok">نعم، احذف</button><button class="btn" id="fdelno">لا</button></div></div>`;
@@ -434,7 +516,7 @@ $('panel').addEventListener('click', e => {
 });
 function markNeg(){ for (const id of ['famt','fminev','fexc']) { const x=$(id); if (x) x.classList.toggle('isneg', x.value.trim().startsWith('-')); } }
 $('panel').addEventListener('input', e => { if (e.target.id==='fman') $('fmanBox').style.display = e.target.checked?'':'none'; markNeg(); upMine(); });
-$('panel').addEventListener('change', upMine);
+$('panel').addEventListener('change', e => { if (e.target.id==='stFrom'||e.target.id==='stTo') { stp = {from:$('stFrom').value, to:$('stTo').value}; stRefresh(); return; } upMine(); });
 $('view').addEventListener('input', e => { if (e.target.id==='q') { flt.q = e.target.value; shown = 60; render(); } });
 $('view').addEventListener('change', e => {
   if (e.target.id==='fm') { flt.month = e.target.value; shown = 60; render(); }
@@ -449,6 +531,7 @@ $('view').addEventListener('click', e => {
   if (t.id==='allM') { allMonths = !allMonths; render(); return; }
   if (t.id==='allP') { allPers = !allPers; render(); return; }
   if (t.id==='more') { shown += 100; render(); return; }
+  if (t.id==='stSend') return openStatement();
   if (t.id==='exp') return exportXlsx();
   if (t.id==='imp') return $('impf').click();
   if (t.id==='impno') { pending = null; $('impc').innerHTML = ''; return; }
