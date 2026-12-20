@@ -284,8 +284,8 @@ function stData(){
 }
 // الرصيد: «عليكم ١٠٠ دولار فقط لا غير» / «لكم ١٥٬٠٠٠ ريال يمني فقط لا غير» — الكلمة ممطوطة وكبيرة
 const owesW = v => v > 0 ? 'عــلــيــكــم' : 'لــكــم';
-const owesTxt = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : `${owesW(v)} ${n2(Math.abs(v))} ${c} فقط لا غير`;
-const owesHTML = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : `<span class="w">${owesW(v)}</span> <span class="num">${n2(Math.abs(v))}</span> ${esc(c)} فقط لا غير`;
+const owesTxt = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : `${owesW(v)} ${n2(Math.abs(v))} ${c}`;
+const owesHTML = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : `<span class="w">${owesW(v)}</span> <span class="num">${n2(Math.abs(v))}</span> ${esc(c)}`;
 const perTxt = S => `${S.from ? 'من ' + dmy(S.from) : 'من البداية'} ${S.to ? 'إلى ' + dmy(S.to) : 'حتى اليوم'}`;
 function stHTML(S){
   const per = S.from || S.to ? 'الفترة: ' + perTxt(S) : 'كل الفترة';
