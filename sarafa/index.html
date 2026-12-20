@@ -183,7 +183,7 @@ function txCard(t, other){
   const who = other!==undefined ? esc(other||'') : [t.client, t.ex].filter(Boolean).map(esc).join(' ← ');
   const mine = t._mine;
   return `<div class="tx" data-id="${t._id}">
-      <div><span class="tag ${typeCls(t.type)}">${esc(t.type||'—')}</span><span class="sub num">${esc(dateTxt) || '<span class="mut">بدون تاريخ</span>'}</span>
+      <div><span class="tag ${typeCls(t.type)}">${esc(t.type||'—')}</span>${C.isClosed(cfg,t)?'<span class="tag">🔒</span>':''}<span class="sub num">${esc(dateTxt) || '<span class="mut">بدون تاريخ</span>'}</span>
         <div class="who">${who || '<span class="mut">—</span>'}</div>
         <div class="sub">${mine!=null?`عمولتي: <span class="num">${fmt(mine)}</span> ${sh(t.cur)}${C.isNum(t.pct)?` (${fmt(t.pct*100,4)}%)`:''} · `:''}${C.isNum(t.exc)?`عمولة الصراف: <span class="num">${fmt(t.exc)}</span> ${sh(t.excCur)}${t.charge?` · محمّلة: ${esc(t.charge)}`:''}`:''}${t.note!=null&&t.note!==''?` · ${esc(t.note)}`:''}</div></div>
       <div class="amt">${money(t.amt)} <span class="sub">${esc(sh(t.cur))}</span></div></div>`;
@@ -261,9 +261,9 @@ function statementsView(){
     const rows = isC ? O.clients[stmt.i] : O.exch[stmt.i];
     const moves = O.txs.filter(t => C.eq(isC?t.client:t.ex, n));
     const sum = isC
-      ? `<table><thead><tr><th>العملة</th><th class="n">عليه (تحويلات + عمولات)</th><th class="n">سدّد</th><th class="n">الرصيد عليه (مع الافتتاحي)</th><th class="n">عمولتي</th><th class="n">رصيد افتتاحي</th></tr></thead><tbody>
+      ? `<table><thead><tr><th>العملة</th><th class="n">عليه (تحويلات + عمولات)</th><th class="n">سدّد</th><th class="n">الرصيد عليه (مع الافتتاحي)</th><th class="n">عمولتي</th><th class="n">${cfg.closedThrough?"رصيد مدوّر":"رصيد افتتاحي"}</th></tr></thead><tbody>
         ${rows.map((r,k)=>`<tr><td><b>${esc(cfg.currencies[k])}</b></td><td class="n">${money(r.owed)}</td><td class="n">${money(r.paid)}</td><td class="n"><b>${sgn(r.bal)}</b></td><td class="n">${money(r.comm)}</td><td class="n">${money(r.open)}</td></tr>`).join('')}</tbody></table>`
-      : `<table><thead><tr><th>العملة</th><th class="n">عليّ له (تحويلات + عمولته)</th><th class="n">سدّدت له</th><th class="n">الرصيد (+ لي / - عليّ)</th><th class="n">رصيد افتتاحي</th></tr></thead><tbody>
+      : `<table><thead><tr><th>العملة</th><th class="n">عليّ له (تحويلات + عمولته)</th><th class="n">سدّدت له</th><th class="n">الرصيد (+ لي / - عليّ)</th><th class="n">${cfg.closedThrough?"رصيد مدوّر":"رصيد افتتاحي"}</th></tr></thead><tbody>
         ${rows.map((r,k)=>`<tr><td><b>${esc(cfg.currencies[k])}</b></td><td class="n">${money(r.owe)}</td><td class="n">${money(r.paid)}</td><td class="n"><b>${sgn(r.bal)}</b></td><td class="n">${money(r.open)}</td></tr>`).join('')}</tbody></table>`;
     const mv = moves.slice().reverse().map(t => txCard(t, isC ? t.ex : t.client)).join('');
     body = `<div class="card scroll">${sum}</div><h2>كشف الحركات <span class="note">${moves.length} حركة — الأحدث أولاً</span></h2>
@@ -409,6 +409,7 @@ function auditView(){
   <h2>نتيجة الجرد</h2>
   <div class="card" id="audRes">${audResHTML(A)}</div>
   <div class="acts" style="margin:12px 0"><button class="btn pri" id="audSave" ${readOnly?'disabled':''}>حفظ الجرد</button><button class="btn gold" id="audPdf">حفظ PDF / طباعة</button></div>
+  ${closeBox(A)}
   ${ppl('أرصدة العملاء', A.cl)}${ppl('أرصدة الصرافين', A.ex)}
   <div class="note" style="margin-bottom:30px">صافي المركز = اللي لك عند العملاء + رصيد الصرافين + الكاش. الحسابات الشخصية ما تدخل في أرصدة العملاء.</div>`;
 }
@@ -437,6 +438,23 @@ function audPdf(){
   const old = document.title; document.title = 'الجرد السنوي ' + A.y; setTimeout(() => { window.print(); document.title = old; }, 50);
 }
 
+const lastClose = () => (cfg.closes||[]).slice(-1)[0] || null;
+function closeBox(A){
+  const lc = lastClose(), closed = cfg.closedThrough && A.date <= cfg.closedThrough;
+  if (closed) return `<div class="card" style="margin-bottom:12px"><b>🔒 سنة ${A.y} مقفلة</b><div class="note">الأرصدة الافتتاحية صارت أرصدة ${dmy(cfg.closedThrough)}، وعمليات السنوات المقفلة محفوظة للعرض بس وما تتعدّل.</div>
+    ${lc && lc.y===A.y && !readOnly ? `<div class="acts"><button class="btn dng" id="clUndo">إلغاء إقفال ${A.y}</button></div><div id="clc"></div>` : ''}</div>`;
+  if (!A.full || readOnly) return A.full ? '' : `<div class="note">زر «إقفال السنة» يظهر بعد ما تخلص السنة (من 1 يناير ${A.y+1}).</div>`;
+  return `<div class="card" style="margin-bottom:12px"><b>إقفال سنة ${A.y}</b>
+    <div class="note">الأرصدة الافتتاحية تصير أرصدة ${dmy(A.date)} لكل عميل وصراف، وعمليات ${A.y} وما قبلها تنقفل (تبقى ظاهرة بس ما تتعدّل). الأرصدة والكشوف والأرباح تبقى نفسها بالضبط، وتقدر تلغي الإقفال.</div>
+    <div class="acts"><button class="btn" id="clYear">إقفال سنة ${A.y}</button></div><div id="clc"></div></div>`;
+}
+async function doClose(undo){
+  try {
+    const n = undo ? C.undoClose(cfg) : C.closeYear(txs, cfg, audY);
+    await db.doc('app/config').set(n); $('clc') && ($('clc').innerHTML = ''); toast(undo ? 'تم إلغاء الإقفال' : 'تم إقفال سنة ' + audY + ' ✓');
+  } catch(err){ handleErr(err); }
+}
+
 /* ---------- الإعدادات ---------- */
 function settingsView(){
   const cur = cfg.currencies;
@@ -451,6 +469,7 @@ function settingsView(){
   <h2>سعر الصرف (كم = 1 دولار)</h2>
   <div class="card g2">${cur.map((c,k)=>`<div class="f"><label>${esc(c)}</label><input inputmode="decimal" data-rate="${k}" value="${cfg.rates[k]}"></div>`).join('')}</div>
   <h2>العملاء والأرصدة الافتتاحية <span class="note">موجب = على العميل لي، سالب = عليّ له</span></h2>
+  ${cfg.closedThrough?`<div class="banner">🔒 بعد إقفال السنة: الأرصدة الافتتاحية هنا هي الأرصدة المدوّرة في ${dmy(cfg.closedThrough)}.</div>`:''}
   <div class="card">${grid(cfg.clients, cfg.openClients, 'c')}<div class="note">«شخصي» = حوالاتك أنت (مثل علاء عوض): تُحسب في «حوالات شخصية» بشاشة الأرصدة، ولا تدخل في أرصدة العملاء.</div></div>
   <h2>الصرافون والأرصدة الافتتاحية <span class="note">موجب = على الصراف لي، سالب = عليّ له</span></h2>
   <div class="card">${grid(cfg.exchangers, cfg.openEx, 'x')}</div>
@@ -481,6 +500,7 @@ function go(v){ if (v!==view) cfgDirty = audDirty = false; view=v; if (location.
 let editing = null;
 function openForm(t){
   if (readOnly) return toast('للقراءة فقط');
+  if (t && C.isClosed(cfg, t)) return toast('🔒 العملية في سنة مقفلة — من «الجرد» ألغِ الإقفال لو تبغى تعدّلها');
   editing = t ? {...t} : {type:T.TR, date:todayISO(), cur:'دولار أمريكي', excCur:'ريال يمني', charge:'لا'};
   const e = editing, cur = cfg.currencies;
   const sel = (id, arr, val, blank=true) => `<select id="${id}">${blank?'<option value="">—</option>':''}${(val&&!arr.some(a=>a===val)?[val]:[]).concat(arr.filter(Boolean)).map(x=>`<option value="${esc(x)}" ${x===val?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
@@ -536,6 +556,7 @@ function upMine(){
 }
 async function saveTx(){
   const o = readForm(); if (!o) return toast('تأكد من كتابة الأرقام بشكل صحيح');
+  if (cfg.closedThrough && o.date && o.date <= cfg.closedThrough) return toast('🔒 هذا التاريخ في سنة مقفلة — اختر تاريخ بعد ' + dmy(cfg.closedThrough));
   let id;
   if (!o.seq) { const mx = txs.reduce((m,t)=>Math.max(m,t.seq||0),4); o.seq = mx+1; id = newId(o.seq); }
   else id = editing._id || idOf(o.seq);
@@ -653,6 +674,11 @@ $('view').addEventListener('click', e => {
   if (t.id==='saveCfg') return saveCfg();
   if (t.id==='audSave') return audSave();
   if (t.id==='audPdf') return audPdf();
+  if (t.id==='clYear') { $('clc').innerHTML = `<div class="banner" style="margin-top:10px">متأكد تبغى تقفل سنة ${audY}؟ <div class="acts"><button class="btn pri" id="clOk">نعم، اقفل</button><button class="btn" id="clNo">لا</button></div></div>`; return; }
+  if (t.id==='clUndo') { $('clc').innerHTML = `<div class="banner" style="margin-top:10px">ترجع الأرصدة الافتتاحية مثل ما كانت قبل إقفال ${audY}. متأكد؟ <div class="acts"><button class="btn dng" id="clUndoOk">نعم، ألغِ الإقفال</button><button class="btn" id="clNo">لا</button></div></div>`; return; }
+  if (t.id==='clOk') return doClose(false);
+  if (t.id==='clUndoOk') return doClose(true);
+  if (t.id==='clNo') { $('clc').innerHTML = ''; return; }
   const row = t.closest('[data-id]'); if (row) { const x = txs.find(z=>z._id===row.dataset.id); if (x) openForm(x); return; }
   const cr = t.closest('[data-c]'); if (cr) { stmt = {kind:'c', i:+cr.dataset.c}; go('statements'); return; }
   const xr = t.closest('[data-x]'); if (xr) { stmt = {kind:'x', i:+xr.dataset.x}; go('statements'); }

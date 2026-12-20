@@ -24,23 +24,28 @@
     }
     return s;
   }
+  /* إقفال السنة: الأرصدة الافتتاحية تصير أرصدة يوم الإقفال، والعمليات اللي قبله ما تدخل في الأرصدة (تبقى للتاريخ والأرباح).
+     full(cfg) = الحساب الأصلي من البداية (الأرصدة الافتتاحية الأصلية + كل العمليات) — للكشوف وExcel، والنتيجة نفسها بالضبط */
+  const full = cfg => cfg.closedThrough ? { ...cfg, openClients: cfg.origOpenClients || cfg.openClients, openEx: cfg.origOpenEx || cfg.openEx, closedThrough: '' } : cfg;
+  const live = (txs, cfg) => cfg.closedThrough ? txs.filter(t => (t._eff || '') > cfg.closedThrough) : txs;
+  const isClosed = (cfg, t) => !!cfg.closedThrough && (t._eff || '') <= cfg.closedThrough;
   function sum(txs, pred, f) { let s = 0; for (const t of txs) if (pred(t)) { const v = f(t); if (isNum(v)) s += v; } return s; }
 
-  function clientBal(txs, cfg, i) {
-    const n = cfg.clients[i]; if (!n) return null;
+  function clientBal(allTxs, cfg, i) {
+    const n = cfg.clients[i]; if (!n) return null; const txs = live(allTxs, cfg);
     return cfg.currencies.map((c, k) => {
       const owed = sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.cur, c), t => t.amt)
         + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.cur, c), t => t._mine)
         + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.excCur, c) && charged(t), t => t.exc);
       const paid = sum(txs, t => eq(t.client, n) && t.type === T.PC && eq(t.cur, c), t => t.amt);
       const open = +(cfg.openClients[i] || [])[k] || 0;
-      const comm = sum(txs, t => eq(t.client, n) && eq(t.cur, c), t => t._mine);
+      const comm = sum(allTxs, t => eq(t.client, n) && eq(t.cur, c), t => t._mine);
       return { owed, paid, open, bal: owed - paid + open, comm };
     });
   }
   // كشف حساب عميل للإرسال: لكل عملة رصيد سابق + الحركات + الرصيد الجاري. from/to بصيغة YYYY-MM-DD (اختياري)
-  function clientStatement(txs, cfg, i, from, to) {
-    const n = cfg.clients[i]; if (!n) return null;
+  function clientStatement(txs, cfg0, i, from, to) {
+    const cfg = full(cfg0), n = cfg.clients[i]; if (!n) return null;
     const list = withEff(txs.filter(t => eq(t.client, n)));
     const secs = cfg.currencies.map((c, k) => {
       let open = +(cfg.openClients[i] || [])[k] || 0, bal = open; const rows = [];
@@ -63,8 +68,8 @@
   }
   // كشف حساب صراف للإرسال: deb = ما استلمه مني (سداد صراف)، cred = ما له عندي (تحويلات + عمولته)
   // الرصيد بنفس منطق exBal: موجب = على الصراف لي، سالب = له عندي
-  function exStatement(txs, cfg, i, from, to) {
-    const n = cfg.exchangers[i]; if (!n) return null;
+  function exStatement(txs, cfg0, i, from, to) {
+    const cfg = full(cfg0), n = cfg.exchangers[i]; if (!n) return null;
     const list = withEff(txs.filter(t => eq(t.ex, n)));
     const secs = cfg.currencies.map((c, k) => {
       let open = +(cfg.openEx[i] || [])[k] || 0, bal = open; const rows = [];
@@ -85,8 +90,28 @@
     }).filter(x => x.cur && (x.rows.length || Math.abs(x.bal) > 1e-9));
     return { name: n, from: from || '', to: to || '', secs };
   }
-  function exBal(txs, cfg, i) {
-    const n = cfg.exchangers[i]; if (!n) return null;
+  // يرجّع إعدادات جديدة بعد إقفال السنة y (الأرصدة الافتتاحية = أرصدة y-12-31)
+  function closeYear(txs, cfg, y) {
+    const date = y + '-12-31'; if (cfg.closedThrough && date <= cfg.closedThrough) throw new Error('closed');
+    const B = asOf(txs, cfg, date), rnd = v => Math.round(v * 1e6) / 1e6;
+    const n = JSON.parse(JSON.stringify(cfg));
+    n.origOpenClients = cfg.origOpenClients || cfg.openClients; n.origOpenEx = cfg.origOpenEx || cfg.openEx;
+    n.closes = (cfg.closes || []).concat([{ y, date, prevOpenClients: cfg.openClients, prevOpenEx: cfg.openEx, prevClosed: cfg.closedThrough || '', at: new Date().toISOString() }]);
+    n.openClients = cfg.clients.map((_, i) => B.clients[i] ? B.clients[i].map(x => rnd(x.bal)) : (cfg.openClients[i] || [0, 0, 0, 0]));
+    n.openEx = cfg.exchangers.map((_, i) => B.exch[i] ? B.exch[i].map(x => rnd(x.bal)) : (cfg.openEx[i] || [0, 0, 0, 0]));
+    n.closedThrough = date;
+    return n;
+  }
+  // إلغاء آخر إقفال
+  function undoClose(cfg) {
+    const cl = cfg.closes || []; if (!cl.length) return cfg;
+    const last = cl[cl.length - 1], n = JSON.parse(JSON.stringify(cfg));
+    n.openClients = last.prevOpenClients; n.openEx = last.prevOpenEx; n.closedThrough = last.prevClosed; n.closes = cl.slice(0, -1);
+    if (!n.closes.length) { delete n.origOpenClients; delete n.origOpenEx; n.closedThrough = ''; }
+    return n;
+  }
+  function exBal(allTxs, cfg, i) {
+    const n = cfg.exchangers[i]; if (!n) return null; const txs = live(allTxs, cfg);
     return cfg.currencies.map((c, k) => {
       const owe = sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.cur, c), t => t.amt)
         + sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.excCur, c), t => t.exc);
@@ -96,7 +121,8 @@
     });
   }
   // الأرصدة حتى تاريخ معيّن (للجرد): العمليات اللي تاريخها الفعلي <= date
-  function asOf(txsRaw, cfg, date) {
+  function asOf(txsRaw, cfg0, date) {
+    const cfg = cfg0.closedThrough && (!date || date <= cfg0.closedThrough) ? full(cfg0) : cfg0;
     const txs = withEff(txsRaw).filter(t => !date || (t._eff || '') <= date);
     return { txs, clients: cfg.clients.map((_, i) => clientBal(txs, cfg, i)), exch: cfg.exchangers.map((_, i) => exBal(txs, cfg, i)) };
   }
@@ -251,7 +277,8 @@
     const rows = parts.join('');
     return xml.replace(tpl, () => tpl + rows);
   }
-  async function buildXlsx(template, txs, cfg) {
+  async function buildXlsx(template, txs, cfg0) {
+    const cfg = full(cfg0);
     const b = typeof atob === 'function' ? Uint8Array.from(atob(template.b64), c => c.charCodeAt(0)) : new Uint8Array(Buffer.from(template.b64, 'base64'));
     const entries = readZip(b);
     const L = 'ABCDEFGHIJKL';
@@ -372,6 +399,7 @@
       if (Object.keys(o).length > 1) txs.push(o);
     }
     const cfg = JSON.parse(JSON.stringify(baseCfg));
+    delete cfg.closedThrough; delete cfg.origOpenClients; delete cfg.origOpenEx; delete cfg.closes;
     const nm = v => v == null ? '' : String(v);
     const pers = (baseCfg.clients || []).filter((n, i) => n && baseCfg.personal && baseCfg.personal[i]);
     for (let i = 0; i < 20; i++) cfg.clients[i] = nm(val(S, 'B' + (4 + i)));
@@ -383,5 +411,5 @@
     for (let k = 0; k < 4; k++) { const v = num(val(B, 'O' + (4 + k))); if (v) cfg.rates[k] = v; }
     return { cfg, txs };
   }
-  G.Core = { T, isNum, eq, charged, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf };
+  G.Core = { T, isNum, eq, charged, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf, closeYear, undoClose, isClosed, full };
 })(typeof window !== 'undefined' ? window : globalThis);
