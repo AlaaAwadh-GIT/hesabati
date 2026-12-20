@@ -95,6 +95,11 @@
       return { owe, paid, open, bal: paid - owe + open };
     });
   }
+  // الأرصدة حتى تاريخ معيّن (للجرد): العمليات اللي تاريخها الفعلي <= date
+  function asOf(txsRaw, cfg, date) {
+    const txs = withEff(txsRaw).filter(t => !date || (t._eff || '') <= date);
+    return { txs, clients: cfg.clients.map((_, i) => clientBal(txs, cfg, i)), exch: cfg.exchangers.map((_, i) => exBal(txs, cfg, i)) };
+  }
   function overview(txsRaw, cfg) {
     const txs = withEff(txsRaw);
     const clients = cfg.clients.map((_, i) => clientBal(txs, cfg, i));
@@ -378,5 +383,5 @@
     for (let k = 0; k < 4; k++) { const v = num(val(B, 'O' + (4 + k))); if (v) cfg.rates[k] = v; }
     return { cfg, txs };
   }
-  G.Core = { T, isNum, eq, charged, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement };
+  G.Core = { T, isNum, eq, charged, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf };
 })(typeof window !== 'undefined' ? window : globalThis);

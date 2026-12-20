@@ -71,7 +71,7 @@ td.n,th.n{text-align:left}
 tr.tot td{font-weight:700;background:var(--soft)}
 tr.link{cursor:pointer}tr.link:hover td{background:var(--soft)}
 .scroll{overflow-x:auto}
-nav.tabs{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);z-index:20;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);z-index:20;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{border:0;background:none;padding:10px 4px 12px;min-height:60px;cursor:pointer;font-size:13px;color:var(--mut);display:grid;justify-items:center;gap:2px}
 nav.tabs button.on{color:var(--hd2);font-weight:700;box-shadow:inset 0 3px 0 var(--gold)}
 :root[data-theme=dark] nav.tabs button.on{color:var(--gold)}
@@ -124,6 +124,7 @@ nav.tabs svg{width:22px;height:22px}
   <button data-v="ops"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>العمليات</button>
   <button data-v="balances"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>الأرصدة</button>
   <button data-v="statements"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>الكشوف</button>
+  <button data-v="audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M11 12v2h2v-2"/></svg>الجرد</button>
   <button data-v="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>الإعدادات</button>
 </nav>
 <div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
@@ -136,6 +137,8 @@ const C = window.Core, T = C.T;
 const DEF = {currencies:['ريال يمني','ريال سعودي','دولار أمريكي','دينار أردني'],clients:Array(20).fill(''),exchangers:Array(8).fill(''),openClients:Array.from({length:20},()=>[0,0,0,0]),openEx:Array.from({length:8},()=>[0,0,0,0]),personal:Array(20).fill(false),rates:[530,3.81,1,0.709]};
 const SH = {'ريال يمني':'ر.ي','ريال سعودي':'ر.س','دولار أمريكي':'$','دينار أردني':'د.أ'};
 const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const VIEWS = ['ops','balances','statements','audit','settings'];
+let audits = {}, audY = null, audDirty = false; // الجرد السنوي المحفوظ: {سنة: {...}}
 let cfgDirty = false; // تعديلات في الإعدادات ما انحفظت
 let db = null, cfg = structuredClone(DEF), txs = [], O = null, view = 'ops', readOnly = false;
 let flt = {q:'', type:'', month:''}, shown = 60, allMonths = false, allPers = false, stmt = {kind:'c', i:0};
@@ -345,6 +348,95 @@ function stPdf(){
 }
 
 
+/* ---------- الجرد السنوي ---------- */
+function audYears(){
+  const cy = +todayISO().slice(0,4);
+  const ys = new Set([cy]); for (const t of O.txs) if (t._eff) ys.add(+t._eff.slice(0,4)); for (const y in audits) ys.add(+y);
+  return [...ys].filter(y=>y>=2020 && y<=cy).sort((a,b)=>b-a);
+}
+// كل أرقام الجرد لسنة y، والكاش من الخانات (أو المحفوظ)
+function audData(y, cash){
+  const cy = +todayISO().slice(0,4), date = y < cy ? y + '-12-31' : todayISO();
+  const r = cfg.rates.map(x => +x || 1), cur = cfg.currencies;
+  const B = C.asOf(txs, cfg, date);
+  const cb = cur.map((_,k)=>B.clients.reduce((s,x,i)=>s+(x&&!C.isPersonal(cfg,i)?x[k].bal:0),0));
+  const eb = cur.map((_,k)=>B.exch.reduce((s,x)=>s+(x?x[k].bal:0),0));
+  const net = cur.map((_,k)=>cb[k]+eb[k]+(cash[k]||0));
+  const usd = net.reduce((s,v,k)=>s+v/r[k],0);
+  const lastM = date.slice(0,7), ms = []; for (let m=1;m<=12;m++){ const k=y+'-'+String(m).padStart(2,'0'); if (k<=lastM) ms.push(k); }
+  const mon = C.monthly(O.txs, cfg, ms);
+  const prof = mon.reduce((a,x)=>({mine:a.mine+x.mine,exc:a.exc+x.exc,net:a.net+x.net}),{mine:0,exc:0,net:0});
+  const pers = C.personalMonthly(O.txs, cfg, ms).reduce((s,x)=>s+x.usd,0);
+  const prev = audits[y-1] && C.isNum(audits[y-1].posUsd) ? audits[y-1] : null;
+  const expct = prev ? prev.posUsd + prof.net - pers : null;
+  const people = (names, rows, skip) => names.map((n,i)=>n && rows[i] && !(skip&&skip(i)) ? {n, v:rows[i].map(x=>x.bal)} : null).filter(x=>x && x.v.some(v=>Math.abs(v)>1e-9));
+  return {y, date, full: y < cy, cur, cb, eb, cash, net, usd, mon, prof, pers, prev, expct, diff: prev ? usd - expct : null,
+    cl: people(cfg.clients, B.clients, i=>C.isPersonal(cfg,i)), ex: people(cfg.exchangers, B.exch)};
+}
+function audCash(){ return cfg.currencies.map((_,k)=>{ const el=document.querySelector(`[data-cash="${k}"]`); const v=el?pnum(el.value):null; return Number.isNaN(v)?NaN:(v||0); }); }
+function audResHTML(A){
+  const cur = A.cur;
+  const tbl = `<table class="stack"><thead><tr><th>العملة</th><th class="n">لي عند العملاء</th><th class="n">الصرافين (+ لي / - عليّ)</th><th class="n">الكاش الفعلي</th><th class="n">الصافي</th></tr></thead><tbody>
+    ${cur.map((c,k)=>`<tr><td><b>${esc(c)}</b></td><td class="n">${sgn(A.cb[k])}</td><td class="n">${sgn(A.eb[k])}</td><td class="n">${sgn(A.cash[k])}</td><td class="n"><b>${sgn(A.net[k])}</b></td></tr>`).join('')}</tbody></table>`;
+  const cmp = A.prev
+    ? `<div class="mini" style="margin-top:12px">
+        <div><span>صافي مركزك آخر جرد ${A.y-1}</span><span class="num">$${fmt(A.prev.posUsd)}</span></div>
+        <div><span>+ صافي ربح ${A.y}</span><span class="num">$${fmt(A.prof.net)}</span></div>
+        <div><span>− حوالاتك الشخصية</span><span class="num">$${fmt(A.pers)}</span></div>
+        <div><span><b>المفروض يكون</b></span><span class="num"><b>$${fmt(A.expct)}</b></span></div>
+        <div><span><b>${Math.abs(A.diff)<0.5?'مطابق ✓':A.diff>0?'زيادة':'نقص'}</b></span><span class="num ${A.diff<-0.5?'neg':A.diff>0.5?'pos':''}"><b>$${fmt(Math.abs(A.diff))}</b></span></div></div>
+      <div class="note">الفرق ممكن يجي من مصاريف أو فلوس أضفتها أو سحبتها خارج التطبيق، أو من تغيّر سعر الصرف بين الجردين.</div>`
+    : `<div class="note">ما فيه جرد محفوظ لسنة ${A.y-1}. احفظ هذا الجرد، وجرد ${A.y+1} بيقارن عليه ويقول لك إذا فيه زيادة أو نقص.</div>`;
+  return `${tbl}<div class="calc" style="margin-top:12px"><span>صافي مركزك (رأس مالك) بالدولار</span><b class="num" style="font-size:22px">$${fmt(A.usd)}</b></div>${cmp}`;
+}
+function auditView(){
+  const ys = audYears(); if (!ys.includes(audY)) audY = ys[0];
+  const saved = audits[audY] || null;
+  const A = audData(audY, cfg.currencies.map((_,k)=>saved&&saved.cash?(+saved.cash[k]||0):0));
+  const ppl = (title, list) => list.length ? `<h2>${title} <span class="note">في ${dmy(A.date)}</span></h2><div class="card scroll"><table><thead><tr><th>الاسم</th>${A.cur.map(c=>`<th class="n">${esc(sh(c))}</th>`).join('')}</tr></thead><tbody>
+    ${list.map(x=>`<tr><td>${esc(x.n)}</td>${x.v.map(v=>`<td class="n">${sgn(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
+  return `<div class="bar"><select id="audY">${ys.map(y=>`<option value="${y}" ${y===audY?'selected':''}>جرد سنة ${y}</option>`).join('')}</select></div>
+  <div class="note">${A.full?`الأرصدة كما كانت في ${dmy(A.date)}.`:`السنة ما خلصت — الأرقام حتى اليوم ${dmy(A.date)}.`}${saved?` · آخر حفظ: ${dmy(saved.date)}`:''}</div>
+  <h2>ربح السنة (بالدولار)</h2>
+  <div class="card"><div class="mini">
+    <div><span>عمولاتي</span><span class="num">$${fmt(A.prof.mine)}</span></div>
+    <div><span>عمولات الصرافين</span><span class="num">$${fmt(A.prof.exc)}</span></div>
+    <div><span><b>صافي الربح</b></span><span class="num"><b>$${fmt(A.prof.net)}</b></span></div>
+    <div><span>حوالاتي الشخصية</span><span class="num">$${fmt(A.pers)}</span></div></div></div>
+  <h2>الكاش الموجود معك فعلياً <span class="note">الصندوق + البنك + المحافظ</span></h2>
+  <div class="card g2">${A.cur.map((c,k)=>`<div class="f"><label>${esc(c)}</label><input inputmode="decimal" data-cash="${k}" value="${saved&&saved.cash&&+saved.cash[k]?saved.cash[k]:''}" placeholder="0"></div>`).join('')}</div>
+  <div class="note">عدّ الفلوس اللي معك يوم الجرد واكتبها هنا. الصافي يتحدث وأنت تكتب.</div>
+  <h2>نتيجة الجرد</h2>
+  <div class="card" id="audRes">${audResHTML(A)}</div>
+  <div class="acts" style="margin:12px 0"><button class="btn pri" id="audSave" ${readOnly?'disabled':''}>حفظ الجرد</button><button class="btn gold" id="audPdf">حفظ PDF / طباعة</button></div>
+  ${ppl('أرصدة العملاء', A.cl)}${ppl('أرصدة الصرافين', A.ex)}
+  <div class="note" style="margin-bottom:30px">صافي المركز = اللي لك عند العملاء + رصيد الصرافين + الكاش. الحسابات الشخصية ما تدخل في أرصدة العملاء.</div>`;
+}
+function audCalc(){ const c = audCash(); if (c.some(Number.isNaN)) { $('audRes').innerHTML = '<div class="banner">رقم غير صحيح في الكاش</div>'; return null; } const A = audData(audY, c); $('audRes').innerHTML = audResHTML(A); return A; }
+async function audSave(){
+  const A = audCalc(); if (!A) return toast('تأكد من أرقام الكاش');
+  const rec = {date: A.date, cash: A.cash, net: A.net, posUsd: +A.usd.toFixed(2), profitUsd: +A.prof.net.toFixed(2), personalUsd: +A.pers.toFixed(2), rates: cfg.rates.slice(), savedAt: new Date().toISOString()};
+  try { $('audSave').disabled = true; await db.doc('app/audits').set({...audits, [A.y]: rec}); audDirty = false; toast('تم حفظ الجرد'); }
+  catch(err){ handleErr(err); } finally { const b=$('audSave'); if (b) b.disabled = false; }
+}
+function audPdf(){
+  const c = audCash(); if (c.some(Number.isNaN)) return toast('تأكد من أرقام الكاش');
+  const A = audData(audY, c), cur = A.cur;
+  const ppl = (t, list) => list.length ? `<h2>${t}</h2><table><thead><tr><th>الاسم</th>${cur.map(x=>`<th>${esc(sh(x))}</th>`).join('')}</tr></thead><tbody>${list.map(x=>`<tr><td>${esc(x.n)}</td>${x.v.map(v=>`<td class="n">${v?n2(v):''}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
+  $('prt').innerHTML = `<div class="stp"><h1>الجرد السنوي ${A.y}</h1>
+  <div class="meta">العلاء للصرافة والتحويلات · ${A.full?'الأرصدة في '+dmy(A.date):'حتى '+dmy(A.date)} · تاريخ الطباعة ${dmy(todayISO())}</div>
+  <h2>ربح السنة (بالدولار)</h2><table><tbody>
+   <tr><td>عمولاتي</td><td class="n">${n2(A.prof.mine)}</td></tr><tr><td>عمولات الصرافين</td><td class="n">${n2(A.prof.exc)}</td></tr>
+   <tr><td><b>صافي الربح</b></td><td class="n"><b>${n2(A.prof.net)}</b></td></tr><tr><td>الحوالات الشخصية</td><td class="n">${n2(A.pers)}</td></tr></tbody></table>
+  <h2>المركز حسب العملة</h2><table><thead><tr><th>العملة</th><th>لي عند العملاء</th><th>الصرافين</th><th>الكاش الفعلي</th><th>الصافي</th></tr></thead><tbody>
+   ${cur.map((x,k)=>`<tr><td>${esc(x)}</td><td class="n">${n2(A.cb[k])}</td><td class="n">${n2(A.eb[k])}</td><td class="n">${n2(A.cash[k])}</td><td class="n"><b>${n2(A.net[k])}</b></td></tr>`).join('')}</tbody></table>
+  <div class="fin">صافي المركز بالدولار: ${n2(A.usd)}</div>
+  ${A.prev?`<div class="fin">المفروض يكون: ${n2(A.expct)} · ${Math.abs(A.diff)<0.5?'مطابق':(A.diff>0?'زيادة ':'نقص ')+n2(Math.abs(A.diff))}</div>`:''}
+  ${ppl('أرصدة العملاء', A.cl)}${ppl('أرصدة الصرافين', A.ex)}
+  <div class="foot">سعر الصرف (كم = 1 دولار): ${cur.map((x,k)=>esc(x)+' '+fmt(cfg.rates[k],3)).join(' · ')}</div></div>`;
+  const old = document.title; document.title = 'الجرد السنوي ' + A.y; setTimeout(() => { window.print(); document.title = old; }, 50);
+}
+
 /* ---------- الإعدادات ---------- */
 function settingsView(){
   const cur = cfg.currencies;
@@ -377,12 +469,13 @@ function render(){
   if (view==='ops') v.innerHTML = opsView();
   else if (view==='balances') v.innerHTML = balancesView();
   else if (view==='statements') v.innerHTML = statementsView();
+  else if (view==='audit') { if (v.dataset.v==='audit' && audDirty) audCalc(); else v.innerHTML = auditView(); }
   else { if (v.dataset.v==='settings' && (cfgDirty || (document.activeElement && v.contains(document.activeElement)))) return; v.innerHTML = settingsView(); }
   v.dataset.v = view;
   if (focusId==='q') { const q=$('q'); q.focus(); q.setSelectionRange(q.value.length,q.value.length); }
   window.scrollTo(0, sy);
 }
-function go(v){ if (v!==view) cfgDirty = false; view=v; if (location.hash!=='#'+v) history.replaceState(null,'','#'+v); window.scrollTo(0,0); render(); }
+function go(v){ if (v!==view) cfgDirty = audDirty = false; view=v; if (location.hash!=='#'+v) history.replaceState(null,'','#'+v); window.scrollTo(0,0); render(); }
 
 /* ---------- نموذج العملية ---------- */
 let editing = null;
@@ -536,10 +629,11 @@ $('panel').addEventListener('click', e => {
 function markNeg(){ for (const id of ['famt','fminev','fexc']) { const x=$(id); if (x) x.classList.toggle('isneg', x.value.trim().startsWith('-')); } }
 $('panel').addEventListener('input', e => { if (e.target.id==='fman') $('fmanBox').style.display = e.target.checked?'':'none'; markNeg(); upMine(); });
 $('panel').addEventListener('change', e => { if (e.target.id==='stFrom'||e.target.id==='stTo') { stp = {from:$('stFrom').value, to:$('stTo').value}; stRefresh(); return; } upMine(); });
-$('view').addEventListener('input', e => { if (view==='settings' && e.target.closest('.grid-in,[data-rate]')) cfgDirty = true; if (e.target.id==='q') { flt.q = e.target.value; shown = 60; render(); } });
+$('view').addEventListener('input', e => { if (e.target.matches('[data-cash]')) { audDirty = true; audCalc(); return; } if (view==='settings' && e.target.closest('.grid-in,[data-rate]')) cfgDirty = true; if (e.target.id==='q') { flt.q = e.target.value; shown = 60; render(); } });
 $('view').addEventListener('change', e => {
   if (e.target.id==='fm') { flt.month = e.target.value; shown = 60; render(); }
   if (e.target.id==='sn') { stmt.i = +e.target.value; render(); }
+  if (e.target.id==='audY') { audY = +e.target.value; audDirty = false; render(); }
   if (view==='settings' && e.target.matches('[data-cp]')) cfgDirty = true;
   if (e.target.id==='impf' && e.target.files[0]) { pickImport(e.target.files[0]); e.target.value=''; }
 });
@@ -557,13 +651,15 @@ $('view').addEventListener('click', e => {
   if (t.id==='impno') { pending = null; $('impc').innerHTML = ''; return; }
   if (t.id==='impok' && pending) return applyImport(pending);
   if (t.id==='saveCfg') return saveCfg();
+  if (t.id==='audSave') return audSave();
+  if (t.id==='audPdf') return audPdf();
   const row = t.closest('[data-id]'); if (row) { const x = txs.find(z=>z._id===row.dataset.id); if (x) openForm(x); return; }
   const cr = t.closest('[data-c]'); if (cr) { stmt = {kind:'c', i:+cr.dataset.c}; go('statements'); return; }
   const xr = t.closest('[data-x]'); if (xr) { stmt = {kind:'x', i:+xr.dataset.x}; go('statements'); }
 });
 document.addEventListener('keydown', e => { if (e.key==='Escape') closeSheet(); });
-window.addEventListener('hashchange', () => { const h=location.hash.slice(1); if (['ops','balances','statements','settings'].includes(h) && h!==view) { view=h; render(); } });
-{ const h=location.hash.slice(1); if (['ops','balances','statements','settings'].includes(h)) view=h; }
+window.addEventListener('hashchange', () => { const h=location.hash.slice(1); if (VIEWS.includes(h) && h!==view) { view=h; render(); } });
+{ const h=location.hash.slice(1); if (VIEWS.includes(h)) view=h; }
 
 /* ---------- عمليتين بنفس الرقم (من جهازين) ---------- */
 // تبقى العمليتين، والثانية تاخذ رقم جديد في آخر السجل. الترتيب ثابت فكل الأجهزة توصل لنفس النتيجة
@@ -594,6 +690,7 @@ O = C.overview([], cfg); render();
     if (!s.metadata.fromCache) { gotC = true; done(); }
     recompute();
   }, err => { clearTimeout(timer); $('sync').textContent = 'خطأ في الاتصال'; });
+  db.doc('app/audits').onSnapshot(s => { audits = s.exists ? (s.data() || {}) : {}; if (view==='audit') render(); }, () => {});
   db.collection('tx').onSnapshot(s => {
     txs = s.docs.map(d => ({...d.data(), _id:d.id}));
     fixDupSeq();
