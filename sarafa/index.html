@@ -270,14 +270,18 @@ function statementsView(){
     <div class="bar"><div class="chips"><button class="chip ${isC?'on':''}" data-k="c">عميل</button><button class="chip ${!isC?'on':''}" data-k="x">صراف</button></div>
     <select id="sn">${opts}</select></div>
     <div class="note">${isC?'الرصيد الموجب = على العميل لي.':'الرصيد الموجب = على الصراف لي، السالب = عليّ للصراف.'}</div>
-    ${isC&&n?'<div class="acts" style="margin-bottom:12px"><button class="btn gold" id="stSend">كشف حساب للعميل (إرسال / PDF)</button></div>':''}${body}`;
+    ${n?`<div class="acts" style="margin-bottom:12px"><button class="btn gold" id="stSend">كشف حساب ${isC?'للعميل':'للصراف'} (إرسال / PDF)</button></div>`:''}${body}`;
 }
 
 /* ---------- كشف حساب للعميل ---------- */
 let stp = {from:'', to:''};
 const dmy = d => /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split('-').reverse().join('/') : (d||'');
 const n2 = v => fmt(v);
-function stData(){ return C.clientStatement(txs, cfg, stmt.i, stp.from, stp.to); }
+function stData(){
+  const S = stmt.kind==='x' ? C.exStatement(txs, cfg, stmt.i, stp.from, stp.to) : C.clientStatement(txs, cfg, stmt.i, stp.from, stp.to);
+  if (S) { S.kind = stmt.kind; S.cols = stmt.kind==='x' ? ['استلمت','لك'] : ['عليك','دفعت']; }
+  return S;
+}
 const owesTxt = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : v > 0 ? `${n2(v)} ${c} عليك` : `${n2(-v)} ${c} لك`;
 const perTxt = S => `${S.from ? 'من ' + dmy(S.from) : 'من البداية'} ${S.to ? 'إلى ' + dmy(S.to) : 'حتى اليوم'}`;
 function stHTML(S){
@@ -286,12 +290,12 @@ function stHTML(S){
     : (x.open ? `<tr><td></td><td>رصيد افتتاحي</td><td></td><td></td><td class="n">${n2(x.open)}</td></tr>` : '');
   const row = r => `<tr><td class="n">${esc(dmy(r.date))}</td><td>${esc(r.desc)}${r.amt != null && r.comm ? ` <span style="color:#666">(${n2(r.amt)} + عمولة ${n2(r.comm)})</span>` : ''}${r.note ? ' — ' + esc(r.note) : ''}</td><td class="n">${r.deb ? n2(r.deb) : ''}</td><td class="n">${r.cred ? n2(r.cred) : ''}</td><td class="n">${n2(r.bal)}</td></tr>`;
   const secs = S.secs.length ? S.secs.map(x => `<h2>${esc(x.cur)}</h2>
-   <table><thead><tr><th>التاريخ</th><th>البيان</th><th>عليك</th><th>دفعت</th><th>الرصيد</th></tr></thead><tbody>
+   <table><thead><tr><th>التاريخ</th><th>البيان</th><th>${S.cols[0]}</th><th>${S.cols[1]}</th><th>الرصيد</th></tr></thead><tbody>
    ${head(x)}${x.rows.map(row).join('')}</tbody></table><div class="fin">الرصيد: ${esc(owesTxt(x.bal, x.cur))}</div>`).join('')
     : '<p>لا توجد حركات في هذه الفترة.</p>';
   return `<div class="stp"><h1>كشف حساب: ${esc(S.name)}</h1>
   <div class="meta">العلاء للصرافة والتحويلات · ${per} · تاريخ الكشف ${dmy(todayISO())}</div>${secs}
-  <div class="foot">الرصيد الموجب = مبلغ عليك.</div></div>`;
+  <div class="foot">${S.kind==='x' ? 'الرصيد الموجب = مبلغ عليك لنا، والسالب = مبلغ لك عندنا.' : 'الرصيد الموجب = مبلغ عليك.'}</div></div>`;
 }
 function stText(S){
   const L = [`*كشف حساب: ${S.name}*`, `العلاء للصرافة والتحويلات — ${dmy(todayISO())}`];
@@ -299,7 +303,7 @@ function stText(S){
   for (const x of S.secs) {
     L.push('', `*${x.cur}*`);
     if (S.from || x.open) L.push(`${S.from ? 'رصيد سابق' : 'رصيد افتتاحي'}: ${n2(x.open)}`);
-    for (const r of x.rows) L.push(`• ${dmy(r.date)} ${r.desc}${r.amt != null && r.comm ? ` ${n2(r.amt)} + عمولة ${n2(r.comm)}` : ''}: ${r.deb ? 'عليك ' + n2(r.deb) : 'دفعت ' + n2(r.cred)}${r.note ? ` (${r.note})` : ''}`);
+    for (const r of x.rows) L.push(`• ${dmy(r.date)} ${r.desc}${r.amt != null && r.comm ? ` ${n2(r.amt)} + عمولة ${n2(r.comm)}` : ''}: ${r.deb ? S.cols[0] + ' ' + n2(r.deb) : S.cols[1] + ' ' + n2(r.cred)}${r.note ? ` (${r.note})` : ''}`);
     L.push(`*الرصيد: ${owesTxt(x.bal, x.cur)}*`);
   }
   if (!S.secs.length) L.push('', 'لا توجد حركات.');
@@ -307,7 +311,7 @@ function stText(S){
 }
 function openStatement(){
   const S = stData(); if (!S) return;
-  $('panel').innerHTML = `<h3>كشف حساب للعميل: ${esc(S.name)}</h3>
+  $('panel').innerHTML = `<h3>كشف حساب ${S.kind==='x'?'للصراف':'للعميل'}: ${esc(S.name)}</h3>
    <div class="g2"><div class="f"><label>من تاريخ (اختياري)</label><input id="stFrom" type="date" value="${stp.from}"></div>
    <div class="f"><label>إلى تاريخ (اختياري)</label><input id="stTo" type="date" value="${stp.to}"></div></div>
    <div class="chips"><button class="chip" data-sp="all">كل الفترة</button><button class="chip" data-sp="m">هذا الشهر</button><button class="chip" data-sp="pm">الشهر الماضي</button></div>
