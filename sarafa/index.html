@@ -107,7 +107,7 @@ nav.tabs svg{width:22px;height:22px}
 .stp h2{font-size:16px;margin:16px 0 6px;border-bottom:2px solid #c9a227;padding-bottom:4px}
 .stp table{width:100%;border-collapse:collapse;font-size:13px}.stp th,.stp td{border:1px solid #ccc;padding:5px 6px;text-align:start}
 .stp th{background:#f3f0e6}.stp td.n{text-align:left;direction:ltr;font-variant-numeric:tabular-nums;white-space:nowrap}
-.stp .fin{margin-top:6px;font-weight:700}.stp .foot{margin-top:18px;color:#777;font-size:12px}
+.stp .fin{margin-top:8px;font-weight:700;font-size:16px}.stp .fin .w{font-size:28px;font-weight:800;vertical-align:middle;margin-inline:4px}.stp .foot{margin-top:18px;color:#777;font-size:12px}
 .stpv{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px;margin:10px 0}
 @media print{body>*:not(#prt){display:none!important}#prt{display:block!important}body{background:#fff!important}@page{margin:12mm}}
 </style>
@@ -282,7 +282,10 @@ function stData(){
   if (S) { S.kind = stmt.kind; S.cols = stmt.kind==='x' ? ['استلمت','لك'] : ['عليك','دفعت']; }
   return S;
 }
-const owesTxt = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : v > 0 ? `${n2(v)} ${c} عليك` : `${n2(-v)} ${c} لك`;
+// الرصيد: «عليكم ١٠٠ دولار فقط لا غير» / «لكم ١٥٬٠٠٠ ريال يمني فقط لا غير» — الكلمة ممطوطة وكبيرة
+const owesW = v => v > 0 ? 'عــلــيــكــم' : 'لــكــم';
+const owesTxt = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : `${owesW(v)} ${n2(Math.abs(v))} ${c} فقط لا غير`;
+const owesHTML = (v, c) => Math.abs(v) < 1e-9 ? 'مصفّى' : `<span class="w">${owesW(v)}</span> <span class="num">${n2(Math.abs(v))}</span> ${esc(c)} فقط لا غير`;
 const perTxt = S => `${S.from ? 'من ' + dmy(S.from) : 'من البداية'} ${S.to ? 'إلى ' + dmy(S.to) : 'حتى اليوم'}`;
 function stHTML(S){
   const per = S.from || S.to ? 'الفترة: ' + perTxt(S) : 'كل الفترة';
@@ -291,7 +294,7 @@ function stHTML(S){
   const row = r => `<tr><td class="n">${esc(dmy(r.date))}</td><td>${esc(r.desc)}${r.amt != null && r.comm ? ` <span style="color:#666">(${n2(r.amt)} + عمولة ${n2(r.comm)})</span>` : ''}${r.note ? ' — ' + esc(r.note) : ''}</td><td class="n">${r.deb ? n2(r.deb) : ''}</td><td class="n">${r.cred ? n2(r.cred) : ''}</td><td class="n">${n2(r.bal)}</td></tr>`;
   const secs = S.secs.length ? S.secs.map(x => `<h2>${esc(x.cur)}</h2>
    <table><thead><tr><th>التاريخ</th><th>البيان</th><th>${S.cols[0]}</th><th>${S.cols[1]}</th><th>الرصيد</th></tr></thead><tbody>
-   ${head(x)}${x.rows.map(row).join('')}</tbody></table><div class="fin">الرصيد: ${esc(owesTxt(x.bal, x.cur))}</div>`).join('')
+   ${head(x)}${x.rows.map(row).join('')}</tbody></table><div class="fin">الرصيد: ${owesHTML(x.bal, x.cur)}</div>`).join('')
     : '<p>لا توجد حركات في هذه الفترة.</p>';
   return `<div class="stp"><h1>كشف حساب: ${esc(S.name)}</h1>
   <div class="meta">العلاء للصرافة والتحويلات · ${per} · تاريخ الكشف ${dmy(todayISO())}</div>${secs}
@@ -304,7 +307,7 @@ function stText(S){
     L.push('', `*${x.cur}*`);
     if (S.from || x.open) L.push(`${S.from ? 'رصيد سابق' : 'رصيد افتتاحي'}: ${n2(x.open)}`);
     for (const r of x.rows) L.push(`• ${dmy(r.date)} ${r.desc}${r.amt != null && r.comm ? ` ${n2(r.amt)} + عمولة ${n2(r.comm)}` : ''}: ${r.deb ? S.cols[0] + ' ' + n2(r.deb) : S.cols[1] + ' ' + n2(r.cred)}${r.note ? ` (${r.note})` : ''}`);
-    L.push(`*الرصيد: ${owesTxt(x.bal, x.cur)}*`);
+    L.push(`*الرصيد:* *${owesTxt(x.bal, x.cur)}*`);
   }
   if (!S.secs.length) L.push('', 'لا توجد حركات.');
   return L.join('\n');
