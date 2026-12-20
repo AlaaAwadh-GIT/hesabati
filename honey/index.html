@@ -499,11 +499,11 @@ function audResHTML(A){
   const dpill = (d,u) => Math.abs(d)<0.005 ? `<span class="pill good">مطابق ✓</span>` : `<span class="pill ${d<0?"bad":"mid"}">${d<0?"نقص":"زيادة"} ${kg(Math.abs(d))} ≈ ${usd(Math.abs(d*u))}</span>`;
   return `<div class="tbl aud"><table>
     <tr><th></th><th class="n">حسب التطبيق</th><th class="n">العدّ الفعلي</th><th>الفرق</th></tr>
-    <tr><td>🏬 المستودع (اليمن)</td><td class="n">${kg(A.whKg)}</td><td class="n">${kg(A.whC)}</td><td>${dpill(A.whDiff,A.avgPrice)}</td></tr>
-    <tr><td>📦 المخزن (السعودية)</td><td class="n">${kg(A.stKg)}</td><td class="n">${kg(A.stC)}</td><td>${dpill(A.stDiff,A.stUnit)}</td></tr></table></div>
+    <tr><td>🏬 المستودع الأساسي</td><td class="n">${kg(A.whKg)}</td><td class="n">${kg(A.whC)}</td><td>${dpill(A.whDiff,A.avgPrice)}</td></tr>
+    <tr><td>📦 المخازن</td><td class="n">${kg(A.stKg)}</td><td class="n">${kg(A.stC)}</td><td>${dpill(A.stDiff,A.stUnit)}</td></tr></table></div>
   <div class="tbl aud" style="margin-top:10px"><table>
-    <tr><td>قيمة المستودع <span class="m">(بمتوسط سعر الشراء ${usd(A.avgPrice)}/كجم)</span></td><td class="n">${usd(A.whV)}</td></tr>
-    <tr><td>قيمة المخزن <span class="m">(بتكلفة الكيلو ${usd(A.stUnit)})</span></td><td class="n">${usd(A.stV)}</td></tr>
+    <tr><td>قيمة المستودع الأساسي <span class="m">(بمتوسط سعر الشراء ${usd(A.avgPrice)}/كجم)</span></td><td class="n">${usd(A.whV)}</td></tr>
+    <tr><td>قيمة المخازن <span class="m">(بتكلفة الكيلو ${usd(A.stUnit)})</span></td><td class="n">${usd(A.stV)}</td></tr>
     <tr><td>لك عند التجار <span class="m">(${f(A.rec,3)} د.أ${A.over?` − دفع زيادة ${f(-A.over,3)}`:""})</span></td><td class="n">${usd(A.recUsd)}</td></tr>
     <tr><td>الكاش</td><td class="n">${usd(A.cashUsd)}</td></tr>
     ${A.debt?`<tr><td>− ديون عليك</td><td class="n neg">${usd(-A.debt)}</td></tr>`:""}
@@ -530,9 +530,9 @@ function auditV(){
     <div class="stat"><div class="k">لك عند التجار</div><div class="v">${kwd(A.rec)}</div></div></div>
   <h2 style="margin-top:16px">عدّ البضاعة بيدك</h2>
   <div class="card"><div class="two">
-    <div><label>🏬 المستودع في اليمن (كجم)</label><input id="a_wh" inputmode="decimal" placeholder="${f(A.whKg)}" value="${v(sv.wh)}" ${dis}></div>
-    <div><label>📦 المخزن في السعودية (كجم)</label><input id="a_st" inputmode="decimal" placeholder="${f(A.stKg)}" value="${v(sv.st)}" ${dis}></div></div>
-    <p class="m">المستودع (اليمن) = اللي وصلك من الموردين وما انشحن. المخزن (السعودية) = اللي انشحن وما توزّع على المحلات. لو تركت الخانة فاضية يُحسب رقم التطبيق.</p></div>
+    <div><label>🏬 المستودع الأساسي (كجم)</label><input id="a_wh" inputmode="decimal" placeholder="${f(A.whKg)}" value="${v(sv.wh)}" ${dis}></div>
+    <div><label>📦 المخازن (كجم)</label><input id="a_st" inputmode="decimal" placeholder="${f(A.stKg)}" value="${v(sv.st)}" ${dis}></div></div>
+    <p class="m">المستودع الأساسي = اللي وصلك من الموردين وما انشحن. المخازن = اللي انشحن وما توزّع على المحلات. لو تركت الخانة فاضية يُحسب رقم التطبيق.</p></div>
   <h2>الكاش والديون</h2>
   <div class="card"><div class="two">
     <div><label>كاش بالدولار</label><input id="a_c0" inputmode="decimal" value="${v((sv.cash||[])[0])}" ${dis}></div>
@@ -558,9 +558,9 @@ function audPdf(){
   <div class="meta">${A.full?"الأرقام في "+dmy(A.D):"حتى "+dmy(A.D)} · تاريخ الطباعة ${dmy(today())}</div>
   <h2>ربح السنة</h2><table>${row("إيراد المبيعات",$u(A.prof.rev))}${row("ربح المبيعات",$u(A.prof.profit))}${row("المصروفات العامة",$u(A.prof.general))}${row("<b>صافي الربح</b>","<b>"+$u(A.prof.net)+"</b>")}</table>
   <h2>البضاعة</h2><table><tr><th></th><th>حسب التطبيق</th><th>العدّ الفعلي</th><th>الفرق</th></tr>
-   <tr><td>المستودع</td><td class="n">${f(A.whKg)} كجم</td><td class="n">${f(A.whC)} كجم</td><td class="n">${f(A.whDiff)} كجم</td></tr>
-   <tr><td>المخزن</td><td class="n">${f(A.stKg)} كجم</td><td class="n">${f(A.stC)} كجم</td><td class="n">${f(A.stDiff)} كجم</td></tr></table>
-  <h2>المركز</h2><table>${row("قيمة المستودع",$u(A.whV))}${row("قيمة المخزن",$u(A.stV))}${row("لك عند التجار ("+f(A.rec+A.over,3)+" د.أ)",$u(A.recUsd))}${row("الكاش",$u(A.cashUsd))}${A.debt?row("ديون عليك",$u(-A.debt)):""}</table>
+   <tr><td>المستودع الأساسي</td><td class="n">${f(A.whKg)} كجم</td><td class="n">${f(A.whC)} كجم</td><td class="n">${f(A.whDiff)} كجم</td></tr>
+   <tr><td>المخازن</td><td class="n">${f(A.stKg)} كجم</td><td class="n">${f(A.stC)} كجم</td><td class="n">${f(A.stDiff)} كجم</td></tr></table>
+  <h2>المركز</h2><table>${row("قيمة المستودع الأساسي",$u(A.whV))}${row("قيمة المخازن",$u(A.stV))}${row("لك عند التجار ("+f(A.rec+A.over,3)+" د.أ)",$u(A.recUsd))}${row("الكاش",$u(A.cashUsd))}${A.debt?row("ديون عليك",$u(-A.debt)):""}</table>
   <div class="fin">صافي مركزك في العسل: ${$u(A.pos)}</div>
   ${A.prev?`<div class="fin">المفروض يكون: ${$u(A.expct)} · ${Math.abs(A.diff)<0.5?"مطابق":(A.diff>0?"زيادة ":"نقص ")+$u(Math.abs(A.diff))}</div>`:""}</div>`;
   const old=document.title; document.title="جرد العسل "+A.y; setTimeout(()=>{ window.print(); document.title=old; },50);
