@@ -176,13 +176,26 @@
   const numOr = v => (v === undefined || v === null || v === '') ? null : v;
   function noteVal(v) { return v == null ? null : v; }
 
+  // نسخ الصف الأخير من القالب (التنسيق والمعادلات) إلى الصفوف الجديدة 1005..last
+  function extendMain(xml, last) {
+    // مدى القوائم المنسدلة والفلتر وحجم الصفحة
+    xml = xml.replace(/\b([A-Z]+[45]:[A-Z]+)1004\b/g, '$1' + last).replace(/(<dimension ref="[A-Z]+\d+:[A-Z]+)1004"/, '$1' + last + '"');
+    const m = xml.match(/<row r="1004"[\s\S]*?<\/row>/); if (!m) return xml;
+    const tpl = m[0], parts = [];
+    for (let r = 1005; r <= last; r++) parts.push(tpl.replace('<row r="1004"', '<row r="' + r + '"').replace(/O1003\b/g, 'O' + (r - 1)).replace(/\b([A-Z]+)1004\b/g, '$1' + r));
+    const rows = parts.join('');
+    return xml.replace(tpl, () => tpl + rows);
+  }
   async function buildXlsx(template, txs, cfg) {
     const b = typeof atob === 'function' ? Uint8Array.from(atob(template.b64), c => c.charCodeAt(0)) : new Uint8Array(Buffer.from(template.b64, 'base64'));
     const entries = readZip(b);
     const L = 'ABCDEFGHIJKL';
     const bySeq = new Map(txs.map(t => [t.seq, t]));
+    // بدون حد لعدد العمليات: القالب فيه 1000 صف (5..1004)، ونمدّه إذا زادت العمليات
+    const LAST = Math.max(1004, ...txs.map(t => +t.seq || 0));
+    const grow = x => LAST > 1004 ? x.replace(/(\$[A-Z]+\$)1004\b/g, '$1' + LAST) : x;
     const main = {};
-    for (let r = 5; r <= 1004; r++) {
+    for (let r = 5; r <= LAST; r++) {
       const t = bySeq.get(r) || {}; const u = {};
       u.A = t.date ? serial(t.date) : (t.dateRaw || null);
       const canon = (v, arr) => (typeof v === 'string' && arr.find(n => n && eq(n, v))) || v;
@@ -210,7 +223,7 @@
     const out = [];
     for (const e of entries) {
       if (e.name === 'xl/workbook.xml' && Object.keys(ren).length) {
-        let x = new TextDecoder().decode(e.method === 8 ? await inflate(e.data) : e.data);
+        let x = grow(new TextDecoder().decode(e.method === 8 ? await inflate(e.data) : e.data));
         x = x.replace(/(<sheet\b[^>]*\bname=")((?:عميل|الصراف) \d+)(")/g, (m, a, g, b) => ren[g] ? a + xesc(ren[g]) + b : m);
         const u8 = new TextEncoder().encode(x), d = await deflate(u8);
         out.push({ name: e.name, method: 8, crc: crc32(u8), csize: d.length, usize: u8.length, data: d });
@@ -218,7 +231,8 @@
       }
       if (plan[e.name] || /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name)) {
         let raw = e.method === 8 ? await inflate(e.data) : e.data;
-        let x = renameAll(new TextDecoder().decode(raw));
+        let x = grow(renameAll(new TextDecoder().decode(raw)));
+        if (e.name === template.sheets.main && LAST > 1004) x = extendMain(x, LAST);
         if (plan[e.name]) x = editSheet(x, plan[e.name]);
         const u8 = new TextEncoder().encode(x);
         const d = await deflate(u8);
@@ -277,7 +291,8 @@
     const str = v => v == null ? undefined : String(v);
     const num = v => typeof v === 'number' && isFinite(v) ? v : (typeof v === 'string' && v.trim() !== '' && isFinite(+v) ? +v : undefined);
     const txs = [];
-    for (let r = 5; r <= 1004; r++) {
+    const lastRow = Math.max(1004, ...Object.keys(M).map(k => +k.replace(/^[A-Z]+/, '')).filter(isFinite));
+    for (let r = 5; r <= lastRow; r++) {
       const o = { seq: r };
       const a = val(M, 'A' + r);
       if (typeof a === 'number') o.date = isoOf(a); else if (a != null && String(a).trim() !== '') o.dateRaw = String(a);

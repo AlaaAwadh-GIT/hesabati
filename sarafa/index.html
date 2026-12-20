@@ -180,7 +180,7 @@ function opsView(){
   return `<div class="bar"><input id="q" type="search" placeholder="بحث: اسم، مبلغ، ملاحظة" value="${esc(flt.q)}">
       <select id="fm"><option value="">كل الأشهر</option>${months.map(m=>`<option value="${m}" ${m===flt.month?'selected':''}>${monthName(m)}</option>`).join('')}</select></div>
     <div class="chips" style="margin-bottom:12px">${['',T.TR,T.PC,T.PX].map(x=>`<button class="chip ${flt.type===x?'on':''}" data-t="${x}">${x||'الكل'}</button>`).join('')}</div>
-    <div class="note">${list.length} عملية · عدد كل العمليات ${O.txs.length} من 1000 (حد ملف Excel)</div>
+    <div class="note">${list.length} عملية · عدد كل العمليات ${O.txs.length}</div>
     <div class="card list">${items || '<div class="empty">لا توجد عمليات</div>'}${list.length>shown?`<button class="more" id="more">عرض المزيد (${list.length-shown})</button>`:''}</div>`;
 }
 
@@ -347,7 +347,7 @@ function upMine(){
 }
 async function saveTx(){
   const o = readForm(); if (!o) return toast('تأكد من كتابة الأرقام بشكل صحيح');
-  if (!o.seq) { const mx = txs.reduce((m,t)=>Math.max(m,t.seq||0),4); if (mx>=1004) return toast('وصلت إلى حد 1000 عملية'); o.seq = mx+1; }
+  if (!o.seq) { const mx = txs.reduce((m,t)=>Math.max(m,t.seq||0),4); o.seq = mx+1; }
   const id = idOf(o.seq); $('fsave').disabled = true;
   try { await db.collection('tx').doc(id).set(o); closeSheet(); toast('تم الحفظ'); }
   catch(err){ handleErr(err); $('fsave').disabled = false; }
@@ -476,7 +476,7 @@ O = C.overview([], cfg); render();
     if (!s.metadata.fromCache) { gotC = true; done(); }
     recompute();
   }, err => { clearTimeout(timer); $('sync').textContent = 'خطأ في الاتصال'; });
-  db.collection('tx').limit(1000).onSnapshot(s => {
+  db.collection('tx').onSnapshot(s => {
     txs = s.docs.map(d => ({...d.data(), _id:d.id}));
     if (!s.metadata.fromCache) { gotT = true; done(); }
     recompute();
