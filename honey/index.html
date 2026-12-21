@@ -72,6 +72,7 @@ label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 th{color:var(--mute);font-weight:500;font-size:12px}
+tr.tot td{border-top:2px solid var(--line);border-bottom:0;background:var(--honey-l)}
 .tbl{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
 .empty{text-align:center;color:var(--mute);padding:30px 10px}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20;display:flex;align-items:flex-end;justify-content:center}
@@ -197,7 +198,7 @@ function compute(){
     const rev = ms.reduce((a,s)=>a+(s.rev||0),0), cost = ms.reduce((a,s)=>a+(s.cost||0),0), profit = ms.reduce((a,s)=>a+(s.profit||0),0);
     const pRev = ms.filter(s=>s.profit!=null).reduce((a,s)=>a+(s.rev||0),0);
     return {k, qty:ms.reduce((a,s)=>a+(num(s.qty)||0),0), rev, cost, profit, general, net:profit-general,
-      netK: ms.reduce((a,s)=>a+(s.profitK||0),0) - general/st.kwd, margin: pRev ? (profit-general)/pRev : null};
+      pRev, netK: ms.reduce((a,s)=>a+(s.profitK||0),0) - general/st.kwd, margin: pRev ? (profit-general)/pRev : null};
   });
 
   const shipArr = Object.values(ship);
@@ -471,7 +472,9 @@ function cashV(C){
       return `<tr><td>${monthName(k)}</td><td class="${sgn(n)}">${usd(n)}</td>
       <td title="نقداً ${f(c.inSale)} + تحصيلات ${f(c.inPay)}">${usd(c.cin)}</td>
       <td title="عسل وشحن ${f(c.buy)} + مصروفات ${f(c.exp)}">${usd(c.cout)}</td>
-      <td class="${sgn(c.net)}"><b>${usd(c.net)}</b></td></tr>`; }).join("")}</table></div>
+      <td class="${sgn(c.net)}"><b>${usd(c.net)}</b></td></tr>`; }).join("")}
+    ${(()=>{ const t=ks.reduce((a,k)=>{ const c=byK[k]; a.n+=net[k]||0; if(c){a.i+=c.cin;a.o+=c.cout;a.c+=c.net;} return a; },{n:0,i:0,o:0,c:0});
+      return `<tr class="tot"><td><b>المجموع</b></td><td class="${sgn(t.n)}"><b>${usd(t.n)}</b></td><td><b>${usd(t.i)}</b></td><td><b>${usd(t.o)}</b></td><td class="${sgn(t.c)}"><b>${usd(t.c)}</b></td></tr>`; })()}</table></div>
   <p class="m">الكاش اللي دخلك = مبيعات نقداً + تحصيلات من المحلات. الكاش اللي طلع = شراء العسل والشحن (بتاريخ الشحنة) + كل المصروفات.</p>`;
 }
 function monthlyV(C){
@@ -481,7 +484,11 @@ function monthlyV(C){
     <tr><th>الشهر</th><th>الكمية</th><th>الإيراد</th><th>التكلفة</th><th>ربح المبيعات</th><th>مصروفات عامة</th><th>الصافي $</th><th>الصافي د.أ</th><th>النسبة</th></tr>
     ${[...C.monthly].reverse().map(m=>`<tr><td>${monthName(m.k)}</td><td>${kg(m.qty)}</td><td>${usd(m.rev)}</td><td>${usd(m.cost)}</td>
       <td class="${sgn(m.profit)}">${usd(m.profit)}</td><td>${usd(m.general)}</td><td class="${sgn(m.net)}"><b>${usd(m.net)}</b></td>
-      <td>${kwd(m.netK)}</td><td>${pct(m.margin)}</td></tr>`).join("")}</table></div>${cashV(C)}`;
+      <td>${kwd(m.netK)}</td><td>${pct(m.margin)}</td></tr>`).join("")}
+    ${(()=>{ const t=C.monthly.reduce((a,m)=>{ for (const k of ["qty","rev","cost","profit","general","net","netK","pRev"]) a[k]+=m[k]||0; return a; },{qty:0,rev:0,cost:0,profit:0,general:0,net:0,netK:0,pRev:0});
+      return `<tr class="tot"><td><b>المجموع</b></td><td><b>${kg(t.qty)}</b></td><td><b>${usd(t.rev)}</b></td><td><b>${usd(t.cost)}</b></td>
+      <td class="${sgn(t.profit)}"><b>${usd(t.profit)}</b></td><td><b>${usd(t.general)}</b></td><td class="${sgn(t.net)}"><b>${usd(t.net)}</b></td>
+      <td><b>${kwd(t.netK)}</b></td><td><b>${pct(t.pRev ? t.net/t.pRev : null)}</b></td></tr>`; })()}</table></div>${cashV(C)}`;
 }
 /* ---------- الجرد السنوي ---------- */
 /* حسابات الجرد حتى تاريخ D: المستودع، المخزن (المتبقي من الشحنات)، اللي لك عند التجار، الربح، والمقارنة بجرد السنة الماضية */
