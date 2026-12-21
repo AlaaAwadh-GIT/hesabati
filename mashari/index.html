@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-app="launcher">
+<html lang="ar" dir="rtl" data-app="sarafa">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -58,6 +58,23 @@ tfoot td{font-weight:700;border-top:2px solid var(--line)}
 #gate .msg{min-height:24px;font-size:14px;color:#ffd7a8}
 #gate.honey{background:linear-gradient(160deg,#c98a12,#7a4f05)}
 .wait{color:var(--mut);padding:30px 0;text-align:center}
+#gold{max-width:860px;margin:0 auto;padding:0 max(4vw,14px) 60px}
+.gf{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-top:12px}
+.gf .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.gf label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
+.gf input,.gf select{width:100%;height:46px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:0 10px}
+.gf input.n{direction:ltr;text-align:right}
+.seg{display:flex;gap:8px}.seg button{flex:1;min-height:44px;font:inherit;font-weight:600;border-radius:12px;border:1.5px solid var(--line);background:none;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:#c98a12;border-color:#c98a12;color:#fff}
+.btn{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:12px;background:#c98a12;color:#fff;padding:0 18px;cursor:pointer;width:100%;margin-top:12px}
+.btn.gh{background:none;border:1.5px solid var(--line);color:var(--ink);font-weight:500}
+.gl{list-style:none;margin:0;padding:0}
+.gl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.gl li:last-child{border-bottom:0}
+.gl .a{display:flex;gap:4px}.gl .a button{background:none;border:0;color:var(--mut);font:inherit;font-size:13px;min-height:36px;padding:0 6px;cursor:pointer}
+.gold-c{border-color:#c98a12}
+.price{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:14px;color:var(--mut)}
+.price input{width:8em;height:42px;direction:ltr;text-align:right;font:inherit;font-weight:700;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:0 10px}
 @media(max-width:520px){th,td{padding:8px 4px;font-size:12.5px}th{font-size:11px}}
 </style>
 </head>
@@ -65,8 +82,27 @@ tfoot td{font-weight:700;border-top:2px solid var(--line)}
 <div id="gate" hidden><div class="bx"><div style="font-size:42px">🔒</div><h2 id="gname"></h2><p>اكتب الرقم السري</p>
  <input id="gpin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••"><div class="msg" id="gmsg"></div>
  <button id="gok" type="button">فتح</button><button class="sec" id="gbio" type="button" hidden>👆 فتح بالبصمة</button></div></div>
-<header><a href="../">→ حساباتي</a><h1>المجموعة</h1><p>العسل والصرافة جنب بعض: كم ربحت، وكم سحبت لنفسك.</p></header>
+<header><a href="../">→ حساباتي</a><h1>المجموعة</h1><p>العسل والصرافة جنب بعض: كم ربحت، وكم سحبت لنفسك، وذهبك.</p></header>
 <main id="main"><div class="wait">لحظة، أجيب الأرقام…</div></main>
+<section id="gold" hidden>
+ <h2>الذهب</h2>
+ <div id="goldv"></div>
+ <div class="gf" id="gform">
+  <h3 style="margin:0;font-size:17px" id="gft">سجّل عملية ذهب</h3>
+  <label>النوع</label><div class="seg" id="gtype"><button type="button" data-t="buy" aria-pressed="true">شراء</button><button type="button" data-t="sell" aria-pressed="false">بيع</button></div>
+  <div class="g2">
+   <div><label for="gd">التاريخ</label><input id="gd" type="date"></div>
+   <div><label for="gk">العيار</label><select id="gk"><option>24</option><option>22</option><option selected>21</option><option>18</option></select></div>
+   <div><label for="gg">الجرامات</label><input id="gg" class="n" inputmode="decimal" placeholder="0"></div>
+   <div><label for="ga" id="gal">المبلغ اللي دفعته</label><input id="ga" class="n" inputmode="decimal" placeholder="0"></div>
+   <div><label for="gc">العملة</label><select id="gc"><option value="USD">دولار</option><option value="SAR">ريال سعودي</option><option value="JOD">دينار أردني</option></select></div>
+   <div><label for="gr" id="grl">سعر الصرف</label><input id="gr" class="n" inputmode="decimal"></div>
+  </div>
+  <label for="gn">ملاحظة (اختياري)</label><input id="gn" maxlength="60" placeholder="مثلاً: اسم المحل">
+  <div class="m" id="gprev"></div>
+  <button class="btn" id="gsave" type="button">حفظ</button><button class="btn gh" id="gcancel" type="button" hidden>إلغاء التعديل</button>
+ </div>
+</section>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -82,7 +118,7 @@ const num = v => { if (v == null || v === '') return null; if (typeof v === 'num
   const t = String(v).trim().replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x0660).replace(/\u066B/g, '.').replace(/[\u066C\s,]/g, ''); return t === '' || isNaN(+t) ? null : +t; };
 
 /* ---------- البيانات: من الجهاز أولاً، وبعدها من Google لو فيه إنترنت (قراءة فقط) ---------- */
-const APPS = ['sarafa', 'honey', 'expenses'];
+const APPS = ['sarafa', 'honey', 'expenses'], PULL = ['honey', 'expenses'];
 const store = { sarafa: new Map(), honey: new Map(), expenses: new Map() }; // col|id -> {data, del, ts}
 function idbAll() {
   return new Promise(ok => {
@@ -185,7 +221,78 @@ function expenses() {
 }
 
 /* ---------- العرض ---------- */
-let year = +todayK().slice(0, 4), fresh = false, pullErr = false;
+let year = +todayK().slice(0, 4), fresh = false, pullErr = false, started = false, rrT = null;
+const DB = Hesabati.db, rr = () => { clearTimeout(rrT); rrT = setTimeout(() => { if (started) render(); }, 60); };
+
+/* ---------- الذهب: محفوظ مع بيانات الصرافة، وكل شي يتحوّل دولار ---------- */
+const CUR = { USD: 'دولار', SAR: 'ريال سعودي', JOD: 'دينار أردني' }, SYM = { USD: '$', SAR: 'ر.س', JOD: 'د.أ' };
+function sRate(c) { // كم = 1 دولار، من إعدادات الصرافة
+  if (c === 'USD') return 1; const cfg = one('sarafa', 'app', 'config') || {}, cs = cfg.currencies || SDEF.currencies, rs = cfg.rates || SDEF.rates;
+  const i = cs.indexOf(c === 'SAR' ? 'ريال سعودي' : 'دينار أردني'); return +rs[i] > 0 ? +rs[i] : (c === 'SAR' ? 3.75 : 0.709); }
+const e24 = g => (+g.grams || 0) * (+g.karat || 24) / 24;
+function gold() {
+  const L = docs('sarafa', 'gold').filter(g => g.date && +g.grams > 0).sort((a, b) => a.date.localeCompare(b.date) || (a.at || 0) - (b.at || 0));
+  let g24 = 0, cost = 0, realized = 0; const byK = {};
+  L.forEach(g => { const q = e24(g);
+    if (g.type === 'sell') { const avg = g24 > 1e-9 ? cost / g24 : 0, take = Math.min(q, g24); cost -= avg * take; g24 -= take; realized += g.usd - avg * take; byK[g.karat] = (byK[g.karat] || 0) - g.grams; }
+    else { g24 += q; cost += g.usd; byK[g.karat] = (byK[g.karat] || 0) + +g.grams; } });
+  const p = one('sarafa', 'goldcfg', 'price'), price = p && +p.p24 > 0 ? +p.p24 : null;
+  return { L, g24, cost, realized, byK, price, priceAt: p && p.at, value: price != null ? g24 * price : null };
+}
+const fg = v => (+v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+let gType = 'buy', gEdit = null;
+function goldView(G) {
+  const ks = Object.keys(G.byK).filter(k => Math.abs(G.byK[k]) > 1e-9).sort((a, b) => b - a);
+  const pl = G.value != null ? G.value - G.cost : null;
+  $('goldv').innerHTML = `
+  <div class="cards"><div class="c gold-c"><h3><i style="background:#d4a73c"></i>عندك الآن</h3>
+    <div class="r"><span>الجرامات</span><b class="num">${ks.length ? ks.map(k => fg(G.byK[k]) + ' جم عيار ' + k).join(' · ') : '0'}</b></div>
+    ${ks.length > 1 || (ks[0] && ks[0] !== '24') ? `<div class="r"><span>يعادل عيار 24</span><b class="num">${fg(G.g24)} جم</b></div>` : ''}
+    <div class="r"><span>دفعت فيها</span>${$u(G.cost)}</div>
+    ${G.value != null ? `<div class="r"><span>تسوى اليوم</span>${$u(G.value)}</div><div class="r tot"><span>${pl >= 0 ? 'زادت' : 'نقصت'}</span>${$s(pl)}</div>` : ''}
+    ${Math.abs(G.realized) > 0.5 ? `<div class="r"><span>ربح/خسارة من ذهب بعته</span>${$s(G.realized)}</div>` : ''}
+    <div class="price"><label for="gp" style="margin:0">سعر جرام عيار 24 اليوم ($)</label><input id="gp" inputmode="decimal" value="${G.price ?? ''}" placeholder="مثلاً 85"><span id="gpok"></span></div>
+    ${G.priceAt ? `<div class="m">آخر تحديث للسعر: ${new Date(G.priceAt).toLocaleDateString('en-GB')}</div>` : '<div class="m">اكتب سعر الجرام عشان تعرف كم يسوى ذهبك.</div>'}
+  </div></div>
+  ${G.L.length ? `<div class="gf"><h3 style="margin:0 0 4px;font-size:17px">العمليات</h3><ul class="gl">${[...G.L].reverse().map(g => `<li>
+    <div><b>${g.type === 'sell' ? 'بيع' : 'شراء'} ${fg(g.grams)} جم عيار ${g.karat}</b><div class="m" style="margin:0">${g.date.split('-').reverse().join('/')} · ${fg(g.amount)} ${SYM[g.cur] || ''}${g.cur !== 'USD' ? ' (سعر ' + (+g.rate).toLocaleString('en-US', { maximumFractionDigits: 4 }) + ')' : ''}${g.note ? ' · ' + esc(g.note) : ''}</div></div>
+    <div style="text-align:left">${$u(g.usd)}<div class="a"><button data-ge="${esc(g._id)}">تعديل</button><button data-gx="${esc(g._id)}">حذف</button></div></div></li>`).join('')}</ul></div>` : ''}`;
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+function gReset() { gEdit = null; gType = 'buy'; $('gd').value = today(); $('gk').value = '21'; $('gg').value = ''; $('ga').value = ''; $('gc').value = 'USD'; $('gn').value = ''; $('gft').textContent = 'سجّل عملية ذهب'; $('gcancel').hidden = true; gSync(); }
+function gSync() {
+  document.querySelectorAll('#gtype button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === gType));
+  $('gal').textContent = gType === 'sell' ? 'المبلغ اللي استلمته' : 'المبلغ اللي دفعته';
+  const c = $('gc').value; $('gr').parentElement.hidden = c === 'USD'; $('grl').textContent = 'سعر الصرف: 1 دولار = ' + (c === 'SAR' ? 'ريال' : 'دينار');
+  if (c !== 'USD' && !(num($('gr').value) > 0)) $('gr').value = sRate(c);
+  gPrev();
+}
+function gPrev() { const a = num($('ga').value), c = $('gc').value, r = c === 'USD' ? 1 : num($('gr').value);
+  $('gprev').textContent = a > 0 && r > 0 && c !== 'USD' ? '= $' + fg(a / r) : ''; }
+$('gtype').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { gType = b.dataset.t; gSync(); } };
+$('gc').onchange = () => { $('gr').value = ''; gSync(); };
+['ga', 'gr'].forEach(id => $(id).addEventListener('input', gPrev));
+$('gsave').onclick = async () => {
+  const g = num($('gg').value), a = num($('ga').value), c = $('gc').value, r = c === 'USD' ? 1 : num($('gr').value), d = $('gd').value;
+  if (!d) return $('gd').focus(); if (!(g > 0)) return $('gg').focus(); if (!(a > 0)) return $('ga').focus(); if (!(r > 0)) return $('gr').focus();
+  if (gType === 'sell') { const G = gold(), old = gEdit ? G.L.find(x => x._id === gEdit) : null, have = G.g24 + (old && old.type === 'sell' ? e24(old) : old ? -e24(old) : 0);
+    if (g * +$('gk').value / 24 > have + 1e-6 && !confirm('تبيع أكثر من الذهب المسجّل عندك. تكمل؟')) return; }
+  const rec = { type: gType, date: d, grams: g, karat: +$('gk').value, amount: a, cur: c, rate: r, usd: Math.round(a / r * 100) / 100, note: $('gn').value.trim(), at: Date.now() };
+  const id = gEdit || 'g' + Date.now().toString(36);
+  await DB.collection('gold').doc(id).set(rec); gReset();
+};
+$('gcancel').onclick = gReset;
+$('goldv').addEventListener('click', e => {
+  const ed = e.target.closest('[data-ge]'), dl = e.target.closest('[data-gx]');
+  if (ed) { const g = gold().L.find(x => x._id === ed.dataset.ge); if (!g) return; gEdit = g._id; gType = g.type; $('gd').value = g.date; $('gk').value = String(g.karat); $('gg').value = g.grams; $('ga').value = g.amount; $('gc').value = g.cur; $('gr').value = g.rate; $('gn').value = g.note || '';
+    $('gft').textContent = 'تعديل عملية'; $('gcancel').hidden = false; gSync(); $('gform').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (dl && confirm('حذف هذي العملية؟')) DB.collection('gold').doc(dl.dataset.gx).delete();
+});
+$('goldv').addEventListener('change', e => { if (e.target.id !== 'gp') return; const v = num(e.target.value);
+  if (v > 0) DB.collection('goldcfg').doc('price').set({ p24: v, at: Date.now() }); });
+$('goldv').addEventListener('keydown', e => { if (e.target.id === 'gp' && e.key === 'Enter') e.target.blur(); });
+gReset();
 function render() {
   const H = honey(), E = expenses();
   const allK = [...new Set([...Object.keys(H), ...Object.keys(E), ...docs('sarafa', 'tx').map(t => (t.date || '').slice(0, 7))])].filter(k => /^\d{4}-\d{2}$/.test(k) && +k.slice(0, 4) >= 2020);
@@ -199,6 +306,7 @@ function render() {
     .filter(r => r.hNet || r.hIn || r.hOut || r.sNet || r.exp || r.ye);
   const T = rows.reduce((a, r) => { for (const k in r) if (k !== 'm') a[k] = (a[k] || 0) + r[k]; return a; }, {});
   ['hNet', 'hIn', 'hOut', 'hCash', 'sNet', 'exp', 'ye'].forEach(k => T[k] = T[k] || 0);
+  const G = gold(), gy = G.L.filter(g => g.date.startsWith(year + '-')).reduce((a, g) => a + (g.type === 'sell' ? -g.usd : g.usd), 0);
   const hLeft = T.hNet - T.exp, sLeft = T.sNet - T.ye, prof = T.hNet + T.sNet, draw = T.exp + T.ye, left = prof - draw;
   const has = a => docs(a, a === 'sarafa' ? 'tx' : a === 'honey' ? 'sales' : 'entries').length > 0;
   const missing = APPS.filter(a => !has(a)).map(a => ({ sarafa: 'الصرافة', honey: 'العسل', expenses: 'مصاريفي' })[a]);
@@ -221,6 +329,7 @@ function render() {
     <div class="r"><span>الربح</span>${$u(prof)}</div>
     <div class="r"><span>السحب</span>${$u(draw)}</div>
     <div class="r tot"><span>الباقي</span>${$s(left)}</div>
+    ${Math.abs(gy) > 0.5 ? `<div class="r"><span>${gy > 0 ? 'منه اشتريت ذهب' : 'بعت ذهب'}</span>${$u(Math.abs(gy))}</div>` : ''}
     <div class="say">${prof > 0.5 || T.hNet || T.sNet ? (T.hNet >= T.sNet ? `العسل جاب ${prof > 0 ? Math.round(Math.max(T.hNet, 0) / Math.max(prof, 1) * 100) : 0}% من ربحك هذي السنة.` : `الصرافة جابت ${prof > 0 ? Math.round(Math.max(T.sNet, 0) / Math.max(prof, 1) * 100) : 0}% من ربحك هذي السنة.`) : 'ما فيه ربح مسجّل هذي السنة بعد.'}</div></div>
   </div>
 
@@ -232,16 +341,22 @@ function render() {
   </table></div>
 
   <p class="m">كل المبالغ بالدولار. ربح الصرافة وحوالاتك لليمن بأسعار الصرف المحفوظة في تطبيق الصرافة. مصاريفي بسعر صرف كل شهر. ${fresh ? 'الأرقام محدّثة من Google ✓' : pullErr ? 'ما قدرت أتصل بـ Google، الأرقام من هذا الجهاز.' : 'الأرقام من هذا الجهاز.'}</p>`;
+  if (document.activeElement && document.activeElement.id === 'gp') return; goldView(G);
 }
 $('main').addEventListener('click', e => { const b = e.target.closest('[data-y]'); if (b) { year = +b.dataset.y; render(); } });
 
 (async () => {
-  for (const r of await idbAll()) if (store[r.app]) put(r.app, r.col, String(r.id), { data: r.data, del: r.del, ts: r.ts || 0 });
+  for (const r of await idbAll()) if (PULL.includes(r.app)) put(r.app, r.col, String(r.id), { data: r.data, del: r.del, ts: r.ts || 0 });
+  // الصرافة والذهب: من قاعدة بيانات الصرافة نفسها (تتزامن مع Google لحالها)
+  await Promise.all(['tx', 'app', '_lock', 'gold', 'goldcfg'].map(c => new Promise(ok => DB.collection(c).onSnapshot(sn => {
+    for (const k of [...store.sarafa.keys()]) if (k.startsWith(c + '|')) store.sarafa.delete(k);
+    sn.docs.forEach(d => store.sarafa.set(c + '|' + d.id, { data: d.data(), del: 0, ts: 1 })); ok(); rr(); }))));
   // لو الجهاز جديد وما فيه الرقم السري محفوظ، نجيب البيانات من Google قبل القفل
-  const pulled = Promise.all(APPS.map(a => pull(a).catch(() => { pullErr = true; return false; }))).then(r => { fresh = r.some(Boolean) && !pullErr; });
-  if (Object.keys(LOCKS).some(a => !pinOf(a))) await pulled;
+  const pulled = Promise.all(PULL.map(a => pull(a).catch(() => { pullErr = true; return false; }))).then(r => { fresh = r.some(Boolean) && !pullErr; });
+  if (!pinOf('sarafa') && Hesabati.getLink() && navigator.onLine) { try { await Hesabati.sync(); } catch (e) {} }
+  if (!pinOf('honey')) await pulled;
   for (const a of Object.keys(LOCKS)) await ask(a);
-  render();
+  started = true; $('gold').hidden = false; render();
   await pulled; render();
 })();
 let hiddenAt = 0;
