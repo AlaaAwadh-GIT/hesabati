@@ -8,6 +8,10 @@
 
   // عمولة الصراف تنحمّل على العميل فقط إذا كان الاختيار «نعم» — الفارغ يعتبر «لا»
   const charged = t => typeof t.charge === 'string' && nk(t.charge) === 'نعم';
+  /* تسديد عميل ومعه صراف: الصراف استلم المبلغ لي، فيتقيد عليه مثل «تسديد صراف».
+     t.exIn = نعم/لا يحدده المستخدم في النموذج؛ والعمليات بدون تحديد: تتقيد من تاريخ EXIN_FROM وبعده فقط (القديمة ما تتغير أرصدتها) */
+  const EXIN_FROM = '2026-12-22', EXIN_X = 'على الصراف';
+  const exGets = t => t.type === T.PC && typeof t.ex === 'string' && !!nk(t.ex) && (t.exIn ? nk(t.exIn) === 'نعم' : !!t.date && t.date >= EXIN_FROM);
   function mineVal(t) {
     if (isNum(t.mine)) return t.mine;
     if (t.type === T.TR && isNum(t.amt) && isNum(t.pct)) return t.amt * t.pct;
@@ -78,8 +82,9 @@
         if (t.type === T.TR && eq(t.cur, c) && isNum(t.amt)) { cred += t.amt; amt = t.amt; desc = 'تحويل'; }
         if (t.type === T.TR && eq(t.excCur, c) && isNum(t.exc)) { comm = t.exc; cred += t.exc; desc = desc || 'عمولة تحويل'; }
         if (t.type === T.PX && eq(t.cur, c) && isNum(t.amt)) { deb += t.amt; desc = 'دفعة'; }
+        if (exGets(t) && eq(t.cur, c) && isNum(t.amt)) { deb += t.amt; desc = 'سداد عميل'; }
         if (!desc || (!deb && !cred)) continue;
-        if (t.type === T.TR && t.client) desc += ' — ' + t.client;
+        if ((t.type === T.TR || t.type === T.PC) && t.client) desc += ' — ' + t.client;
         const d = t._eff || '';
         if (from && d < from) { open += deb - cred; bal = open; continue; }
         if (to && d && d > to) continue;
@@ -115,7 +120,7 @@
     return cfg.currencies.map((c, k) => {
       const owe = sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.cur, c), t => t.amt)
         + sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.excCur, c), t => t.exc);
-      const paid = sum(txs, t => eq(t.ex, n) && t.type === T.PX && eq(t.cur, c), t => t.amt);
+      const paid = sum(txs, t => eq(t.ex, n) && (t.type === T.PX || exGets(t)) && eq(t.cur, c), t => t.amt);
       const open = +(cfg.openEx[i] || [])[k] || 0;
       return { owe, paid, open, bal: paid - owe + open };
     });
@@ -293,7 +298,7 @@
       const canon = (v, arr) => (typeof v === 'string' && arr.find(n => n && eq(n, v))) || v;
       u.B = numOr(t.type); u.C = numOr(canon(t.client, cfg.clients)); u.D = numOr(canon(t.ex, cfg.exchangers)); u.E = numOr(t.cur); u.F = numOr(t.amt); u.G = numOr(t.pct);
       u.H = isNum(t.mine) ? t.mine : { f: `IF(AND(B${r}="تحويل",ISNUMBER(F${r}),ISNUMBER(G${r})),F${r}*G${r},"")` };
-      u.I = numOr(t.exc); u.J = numOr(t.excCur); u.K = numOr(t.charge); u.L = noteVal(t.note);
+      u.I = numOr(t.exc); u.J = numOr(t.excCur); u.K = exGets(t) ? EXIN_X : t.type === T.PC && t.exIn ? 'لا' : numOr(t.charge); u.L = noteVal(t.note);
       main[r] = u;
     }
     const set = {};
@@ -326,6 +331,9 @@
       if (plan[e.name] || /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name)) {
         let raw = e.method === 8 ? await inflate(e.data) : e.data;
         let x = grow(renameAll(new TextDecoder().decode(raw))).replace(/(الرئيسية!\$K\$5:\$K\$\d+,")&lt;&gt;لا"/g, '$1نعم"');
+        // صفحات الصرافين: «سدّدت له» تشمل تسديدات العملاء المقيّدة على الصراف
+        x = x.replace(/SUMIFS\(((?:(?!SUMIFS)[^()])*)"تسديد صراف"([^()]*)\)/g, (m, a, z) => { const k = (a.match(/الرئيسية!\$B(\$5:)\$B(\$\d+)/) || []); return k[1] ? `(${m}+SUMIFS(${a}"تسديد عميل"${z},الرئيسية!$K${k[1]}$K${k[2]},"${EXIN_X}"))` : m; });
+        if (e.name === template.sheets.main) x = x.replace('"نعم,لا"', `"نعم,لا,${EXIN_X}"`);
         if (e.name === template.sheets.main && LAST > 1004) x = extendMain(x, LAST);
         if (plan[e.name]) x = editSheet(x, plan[e.name]);
         const u8 = new TextEncoder().encode(x);
@@ -395,6 +403,8 @@
       sv('type', 'B'); sv('client', 'C'); sv('ex', 'D'); sv('cur', 'E'); nv('amt', 'F'); nv('pct', 'G');
       const h = M['H' + r]; if (h && !h.f && typeof h.v === 'number') o.mine = h.v;
       nv('exc', 'I'); sv('excCur', 'J'); sv('charge', 'K');
+      if (o.type === T.PC && o.ex && o.charge) { o.exIn = eq(o.charge, EXIN_X) ? 'نعم' : 'لا'; }
+      if (eq(o.charge, EXIN_X)) delete o.charge;
       const l = val(M, 'L' + r); if (l != null && l !== '') o.note = l;
       if (Object.keys(o).length > 1) txs.push(o);
     }
@@ -411,5 +421,5 @@
     for (let k = 0; k < 4; k++) { const v = num(val(B, 'O' + (4 + k))); if (v) cfg.rates[k] = v; }
     return { cfg, txs };
   }
-  G.Core = { T, isNum, eq, charged, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf, closeYear, undoClose, isClosed, full };
+  G.Core = { T, isNum, eq, charged, exGets, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf, closeYear, undoClose, isClosed, full };
 })(typeof window !== 'undefined' ? window : globalThis);

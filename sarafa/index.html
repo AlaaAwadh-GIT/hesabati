@@ -185,7 +185,7 @@ function txCard(t, other){
   return `<div class="tx" data-id="${t._id}">
       <div><span class="tag ${typeCls(t.type)}">${esc(t.type||'—')}</span>${C.isClosed(cfg,t)?'<span class="tag">🔒</span>':''}<span class="sub num">${esc(dateTxt) || '<span class="mut">بدون تاريخ</span>'}</span>
         <div class="who">${who || '<span class="mut">—</span>'}</div>
-        <div class="sub">${mine!=null?`عمولتي: <span class="num">${fmt(mine)}</span> ${sh(t.cur)}${C.isNum(t.pct)?` (${fmt(t.pct*100,4)}%)`:''} · `:''}${C.isNum(t.exc)?`عمولة الصراف: <span class="num">${fmt(t.exc)}</span> ${sh(t.excCur)}${t.charge?` · محمّلة: ${esc(t.charge)}`:''}`:''}${t.note!=null&&t.note!==''?` · ${esc(t.note)}`:''}</div></div>
+        <div class="sub">${mine!=null?`عمولتي: <span class="num">${fmt(mine)}</span> ${sh(t.cur)}${C.isNum(t.pct)?` (${fmt(t.pct*100,4)}%)`:''} · `:''}${C.isNum(t.exc)?`عمولة الصراف: <span class="num">${fmt(t.exc)}</span> ${sh(t.excCur)}${t.charge?` · محمّلة: ${esc(t.charge)}`:''}`:''}${C.exGets(t)?`مقيّد على الصراف ${esc(t.ex)}`:''}${t.note!=null&&t.note!==''?` · ${esc(t.note)}`:''}</div></div>
       <div class="amt">${money(t.amt)} <span class="sub">${esc(sh(t.cur))}</span></div></div>`;
 }
 function opsView(){
@@ -263,7 +263,7 @@ function statementsView(){
     const sum = isC
       ? `<table><thead><tr><th>العملة</th><th class="n">عليه (تحويلات + عمولات)</th><th class="n">سدّد</th><th class="n">الرصيد عليه (مع الافتتاحي)</th><th class="n">عمولتي</th><th class="n">${cfg.closedThrough?"رصيد مدوّر":"رصيد افتتاحي"}</th></tr></thead><tbody>
         ${rows.map((r,k)=>`<tr><td><b>${esc(cfg.currencies[k])}</b></td><td class="n">${money(r.owed)}</td><td class="n">${money(r.paid)}</td><td class="n"><b>${sgn(r.bal)}</b></td><td class="n">${money(r.comm)}</td><td class="n">${money(r.open)}</td></tr>`).join('')}</tbody></table>`
-      : `<table><thead><tr><th>العملة</th><th class="n">عليّ له (تحويلات + عمولته)</th><th class="n">سدّدت له</th><th class="n">الرصيد (+ لي / - عليّ)</th><th class="n">${cfg.closedThrough?"رصيد مدوّر":"رصيد افتتاحي"}</th></tr></thead><tbody>
+      : `<table><thead><tr><th>العملة</th><th class="n">عليّ له (تحويلات + عمولته)</th><th class="n">وصله (مني ومن العملاء)</th><th class="n">الرصيد (+ لي / - عليّ)</th><th class="n">${cfg.closedThrough?"رصيد مدوّر":"رصيد افتتاحي"}</th></tr></thead><tbody>
         ${rows.map((r,k)=>`<tr><td><b>${esc(cfg.currencies[k])}</b></td><td class="n">${money(r.owe)}</td><td class="n">${money(r.paid)}</td><td class="n"><b>${sgn(r.bal)}</b></td><td class="n">${money(r.open)}</td></tr>`).join('')}</tbody></table>`;
     const mv = moves.slice().reverse().map(t => txCard(t, isC ? t.ex : t.client)).join('');
     body = `<div class="card scroll">${sum}</div><h2>كشف الحركات <span class="note">${moves.length} حركة — الأحدث أولاً</span></h2>
@@ -512,6 +512,7 @@ function openForm(t){
    ${e.dateRaw&&!e.date?`<div class="note">التاريخ الأصلي مكتوب كنص: ${esc(e.dateRaw)} — اختر تاريخاً لتصحيحه.</div>`:''}
    <div class="g2"><div class="f"><label>العميل</label>${sel('fcl',cfg.clients,e.client)}</div>
    <div class="f"><label>الصراف</label>${sel('fex',cfg.exchangers,e.ex)}</div></div>
+   <div class="f" id="fexinBox"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fexin" style="width:20px;min-height:20px;flex:none" ${t&&t.type===T.PC&&t.ex&&!C.exGets(t)?'':'checked'}> <span>تقييد المبلغ على الصراف (استلمه من العميل)</span></label></div>
    <div class="g2"><div class="f"><label>المبلغ</label><div class="numwrap"><input id="famt" inputmode="decimal" value="${e.amt??''}"><button type="button" class="pm" data-pm="famt" aria-label="تغيير الإشارة">±</button></div></div>
    <div class="f"><label>نسبة عمولتي %</label><input id="fpct" inputmode="decimal" value="${pctTxt}" placeholder="${typeof e.pct==='string'?esc(e.pct):'مثال 1'}"></div></div>
    <div class="calc"><span>عمولتي: <b class="num" id="fmine">—</b> <span id="fminecur"></span></span>
@@ -539,6 +540,7 @@ function readForm(){
   o.type = $('ftype').querySelector('.on').textContent;
   const d = $('fdate').value; if (d) o.date = d; else if (e.dateRaw) o.dateRaw = e.dateRaw;
   for (const [k,id] of [['client','fcl'],['ex','fex'],['cur','fcur'],['excCur','fexcur'],['charge','fch']]) { const v=$(id).value; if (v) o[k]=v; }
+  if (o.type===T.PC && o.ex) o.exIn = $('fexin').checked ? 'نعم' : 'لا';
   const amt = pnum($('famt').value), pct = pnum($('fpct').value), exc = pnum($('fexc').value);
   if ([amt,pct,exc].some(Number.isNaN)) return null;
   if (amt!=null) o.amt = amt;
@@ -550,6 +552,7 @@ function readForm(){
 }
 function upMine(){
   if (!$('fmine')) return;
+  $('fexinBox').style.display = $('ftype').querySelector('.on').textContent===T.PC && $('fex').value ? '' : 'none';
   const o = readForm();
   $('fmine').textContent = o ? (C.mineVal(o)==null ? '—' : fmt(C.mineVal(o))) : 'رقم غير صحيح';
   $('fminecur').textContent = o ? sh(o.cur) : '';
