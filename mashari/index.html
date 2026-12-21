@@ -236,8 +236,8 @@ function gold() {
   L.forEach(g => { const q = e24(g);
     if (g.type === 'sell') { const avg = g24 > 1e-9 ? cost / g24 : 0, take = Math.min(q, g24); cost -= avg * take; g24 -= take; realized += g.usd - avg * take; byK[g.karat] = (byK[g.karat] || 0) - g.grams; }
     else { g24 += q; cost += g.usd; byK[g.karat] = (byK[g.karat] || 0) + +g.grams; } });
-  const p = one('sarafa', 'goldcfg', 'price'), price = p && +p.p24 > 0 ? +p.p24 : null;
-  return { L, g24, cost, realized, byK, price, priceAt: p && p.at, value: price != null ? g24 * price : null };
+  const sp = one('sarafa', 'goldcfg', 'price'), p = LIVE && (!sp || LIVE.at >= (sp.at || 0)) ? LIVE : sp, price = p && +p.p24 > 0 ? +p.p24 : null;
+  return { L, g24, cost, realized, byK, price, oz: p && +p.oz > 0 ? +p.oz : (price ? price * OZ : null), priceAt: p && p.at, value: price != null ? g24 * price : null };
 }
 const fg = v => (+v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 let gType = 'buy', gEdit = null;
@@ -251,8 +251,13 @@ function goldView(G) {
     <div class="r"><span>دفعت فيها</span>${$u(G.cost)}</div>
     ${G.value != null ? `<div class="r"><span>تسوى اليوم</span>${$u(G.value)}</div><div class="r tot"><span>${pl >= 0 ? 'زادت' : 'نقصت'}</span>${$s(pl)}</div>` : ''}
     ${Math.abs(G.realized) > 0.5 ? `<div class="r"><span>ربح/خسارة من ذهب بعته</span>${$s(G.realized)}</div>` : ''}
-    <div class="price"><label for="gp" style="margin:0">سعر جرام عيار 24 اليوم ($)</label><input id="gp" inputmode="decimal" value="${G.price ?? ''}" placeholder="مثلاً 85"><span id="gpok"></span></div>
-    ${G.priceAt ? `<div class="m">آخر تحديث للسعر: ${new Date(G.priceAt).toLocaleDateString('en-GB')}</div>` : '<div class="m">اكتب سعر الجرام عشان تعرف كم يسوى ذهبك.</div>'}
+    ${G.price ? `<div class="say" style="line-height:1.9"><b>السعر العالمي</b>${liveState === 'busy' ? ' <span class="m">(جاري التحديث…)</span>' : ''}<br>
+      الأونصة <b class="num">$${fg(G.oz)}</b> · جرام 24 <b class="num">$${fg(G.price)}</b> · جرام 21 <b class="num">$${fg(G.price * 21 / 24)}</b> · جرام 18 <b class="num">$${fg(G.price * 18 / 24)}</b>
+      <div class="m" style="margin:0">آخر تحديث: ${new Date(G.priceAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${liveState === 'fail' ? ' · ما قدرت أجيب السعر الجديد، هذا آخر سعر محفوظ' : ''}</div></div>
+      <button class="btn gh" id="gref" type="button" style="margin-top:8px">🔄 حدّث السعر</button>`
+    : liveState === 'busy' ? '<div class="m">جاري جلب سعر الذهب العالمي…</div>'
+    : `<div class="m">ما قدرت أجيب سعر الذهب العالمي${navigator.onLine ? '' : ' (بدون إنترنت)'}. تقدر تكتب سعر جرام 24 بالدولار مؤقتاً:</div>
+      <div class="price"><input id="gp" inputmode="decimal" placeholder="مثلاً 85"><button class="btn gh" id="gref" type="button" style="width:auto;margin:0">🔄 حاول مرة ثانية</button></div>`}
   </div></div>
   ${G.L.length ? `<div class="gf"><h3 style="margin:0 0 4px;font-size:17px">العمليات</h3><ul class="gl">${[...G.L].reverse().map(g => `<li>
     <div><b>${g.type === 'sell' ? 'بيع' : 'شراء'} ${fg(g.grams)} جم عيار ${g.karat}</b><div class="m" style="margin:0">${g.date.split('-').reverse().join('/')} · ${fg(g.amount)} ${SYM[g.cur] || ''}${g.cur !== 'USD' ? ' (سعر ' + (+g.rate).toLocaleString('en-US', { maximumFractionDigits: 4 }) + ')' : ''}${g.note ? ' · ' + esc(g.note) : ''}</div></div>
@@ -292,6 +297,28 @@ $('goldv').addEventListener('click', e => {
 $('goldv').addEventListener('change', e => { if (e.target.id !== 'gp') return; const v = num(e.target.value);
   if (v > 0) DB.collection('goldcfg').doc('price').set({ p24: v, at: Date.now() }); });
 $('goldv').addEventListener('keydown', e => { if (e.target.id === 'gp' && e.key === 'Enter') e.target.blur(); });
+$('goldv').addEventListener('click', e => { if (e.target.id === 'gref') livePrice(true); });
+/* سعر الذهب العالمي: يتجدد لحاله كل ما تفتح الصفحة (وكل 10 دقائق وهي مفتوحة) */
+const OZ = 31.1034768; let LIVE = null, liveState = '';
+async function getJSON(u) { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); try { const r = await fetch(u, { signal: c.signal, cache: 'no-store' }); if (!r.ok) throw 0; return await r.json(); } finally { clearTimeout(t); } }
+const SOURCES = [
+  async () => { const j = await getJSON('https://api.gold-api.com/price/XAU'); return +j.price; },
+  async () => { const j = await getJSON('https://xaus.com/api/v1/spot'); return +j.spot_usd_oz; }];
+async function livePrice(force) {
+  if (!navigator.onLine) { liveState = 'fail'; rr(); return; }
+  if (!force && LIVE && Date.now() - LIVE.at < 10 * 60 * 1000) return;
+  liveState = 'busy'; rr();
+  for (const src of SOURCES) {
+    try { const oz = await src(); if (oz > 100 && oz < 100000) {
+      LIVE = { oz, p24: oz / OZ, at: Date.now(), auto: 1 }; liveState = '';
+      const sp = one('sarafa', 'goldcfg', 'price'); // نحفظه عشان يبان بدون إنترنت (مرة كل ساعة بالكثير)
+      if (!sp || !sp.at || Date.now() - sp.at > 60 * 60 * 1000) DB.collection('goldcfg').doc('price').set(LIVE);
+      rr(); return; } } catch (e) {}
+  }
+  liveState = 'fail'; rr();
+}
+setInterval(() => { if (!document.hidden && started) livePrice(); }, 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && started) livePrice(); });
 gReset();
 function render() {
   const H = honey(), E = expenses();
@@ -356,7 +383,7 @@ $('main').addEventListener('click', e => { const b = e.target.closest('[data-y]'
   if (!pinOf('sarafa') && Hesabati.getLink() && navigator.onLine) { try { await Hesabati.sync(); } catch (e) {} }
   if (!pinOf('honey')) await pulled;
   for (const a of Object.keys(LOCKS)) await ask(a);
-  started = true; $('gold').hidden = false; render();
+  started = true; $('gold').hidden = false; render(); livePrice();
   await pulled; render();
 })();
 let hiddenAt = 0;
