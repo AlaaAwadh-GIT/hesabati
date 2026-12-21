@@ -34,6 +34,7 @@ h2{font-size:19px;margin:24px 0 8px}
 .r{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
 .r span{color:var(--mut);font-size:14px}
 .r b,.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.r b.t{direction:rtl;font-weight:700;color:var(--ink)}.r b.t .num{font-weight:700;color:var(--ink)}
 .r.tot{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
 .r.tot span{color:var(--ink);font-weight:600}
 .pos{color:var(--good)}.neg{color:var(--bad)}
@@ -246,8 +247,8 @@ function goldView(G) {
   const pl = G.value != null ? G.value - G.cost : null;
   $('goldv').innerHTML = `
   <div class="cards"><div class="c gold-c"><h3><i style="background:#d4a73c"></i>عندك الآن</h3>
-    <div class="r"><span>الجرامات</span><b class="num">${ks.length ? ks.map(k => fg(G.byK[k]) + ' جم عيار ' + k).join(' · ') : '0'}</b></div>
-    ${ks.length > 1 || (ks[0] && ks[0] !== '24') ? `<div class="r"><span>يعادل عيار 24</span><b class="num">${fg(G.g24)} جم</b></div>` : ''}
+    ${ks.length ? ks.map(k => `<div class="r"><span>ذهب عيار ${k}</span><b class="t"><span class="num">${fg(G.byK[k])}</span> جرام</b></div>`).join('') : '<div class="r"><span>الجرامات</span><b class="t">ما فيه ذهب مسجّل</b></div>'}
+    ${ks.length > 1 || (ks[0] && ks[0] !== '24') ? `<div class="r"><span>${ks.length > 1 ? 'المجموع بعيار 24' : 'يعادل بعيار 24'}</span><b class="t"><span class="num">${fg(G.g24)}</span> جرام</b></div>` : ''}
     <div class="r"><span>دفعت فيها</span>${$u(G.cost)}</div>
     ${G.value != null ? `<div class="r"><span>تسوى اليوم</span>${$u(G.value)}</div><div class="r tot"><span>${pl >= 0 ? 'زادت' : 'نقصت'}</span>${$s(pl)}</div>` : ''}
     ${Math.abs(G.realized) > 0.5 ? `<div class="r"><span>ربح/خسارة من ذهب بعته</span>${$s(G.realized)}</div>` : ''}
@@ -260,7 +261,7 @@ function goldView(G) {
       <div class="price"><input id="gp" inputmode="decimal" placeholder="مثلاً 85"><button class="btn gh" id="gref" type="button" style="width:auto;margin:0">🔄 حاول مرة ثانية</button></div>`}
   </div></div>
   ${G.L.length ? `<div class="gf"><h3 style="margin:0 0 4px;font-size:17px">العمليات</h3><ul class="gl">${[...G.L].reverse().map(g => `<li>
-    <div><b>${g.type === 'sell' ? 'بيع' : 'شراء'} ${fg(g.grams)} جم عيار ${g.karat}</b><div class="m" style="margin:0">${g.date.split('-').reverse().join('/')} · ${fg(g.amount)} ${SYM[g.cur] || ''}${g.cur !== 'USD' ? ' (سعر ' + (+g.rate).toLocaleString('en-US', { maximumFractionDigits: 4 }) + ')' : ''}${g.note ? ' · ' + esc(g.note) : ''}</div></div>
+    <div><b>${g.type === 'sell' ? 'بيع' : 'شراء'} <span class="num">${fg(g.grams)}</span> جرام · عيار ${g.karat}</b><div class="m" style="margin:0"><span class="num">${g.date.split('-').reverse().join('/')}</span> · <span class="num">${fg(g.amount)}</span> ${g.cur === 'USD' ? 'دولار' : SYM[g.cur]}${g.cur !== 'USD' ? ' · الدولار بـ <span class="num">' + (+g.rate).toLocaleString('en-US', { maximumFractionDigits: 4 }) + '</span>' : ''}${g.note ? ' · ' + esc(g.note) : ''}</div></div>
     <div style="text-align:left">${$u(g.usd)}<div class="a"><button data-ge="${esc(g._id)}">تعديل</button><button data-gx="${esc(g._id)}">حذف</button></div></div></li>`).join('')}</ul></div>` : ''}`;
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
