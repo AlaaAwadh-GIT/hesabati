@@ -597,12 +597,15 @@ function audPdf(){
   const old=document.title; document.title="جرد العسل "+A.y; setTimeout(()=>{ window.print(); document.title=old; },50);
 }
 
+/* الإعدادات محفوظة كـ «العملة = كم دولار»، وتنعرض وتندخل كـ «كم = 1 دولار» */
+const inv = v => { const n=num(v); return n>0 ? +(1/n).toFixed(4) : ""; };
 function settingsV(C){
   const st=S.settings, dis=canWrite?"":"disabled";
   return `<h2>الإعدادات</h2>
-    <div class="card"><div class="t">أسعار التحويل إلى الدولار</div>
-      <div class="two"><div><label>الريال السعودي = $</label><input id="s_sar" inputmode="decimal" value="${esc(st.sar)}" ${dis}></div>
-      <div><label>الدينار الأردني = $</label><input id="s_kwd" inputmode="decimal" value="${esc(st.kwd)}" ${dis}></div></div>
+    <div class="card"><div class="t">سعر الصرف (كم = 1 دولار)</div>
+      <div class="two"><div><label>ريال سعودي</label><input id="s_sar" inputmode="decimal" value="${esc(inv(st.sar))}" ${dis}></div>
+      <div><label>دينار أردني</label><input id="s_kwd" inputmode="decimal" value="${esc(inv(st.kwd))}" ${dis}></div></div>
+      <p class="m">مثلاً: 1 دولار = 3.75 ريال سعودي، و 1 دولار = 0.709 دينار أردني.</p>
       <label>رسوم الشحن الافتراضية (ريال)</label><input id="s_fee" inputmode="decimal" value="${esc(st.fee)}" ${dis}>
       ${canWrite?`<div class="actions"><button class="btn" data-savesettings>حفظ</button></div>`:""}</div>
     <div class="card"><div class="t">قائمة التجار</div>
@@ -886,7 +889,7 @@ document.addEventListener("click", e => {
   if (t.dataset.quick){ openForm(t.dataset.quick, null, {trader:detail}); return; }
   if (t.id==="fab"){ openForm(view); return; }
   if (t.id==="del"){ const {col,id}=editing; confirmBox("حذف هذا السجل نهائياً؟", ()=>{ closeModal(); write(()=>db.collection(col).doc(id).delete(), "تم الحذف"); }); return; }
-  if (t.dataset.savesettings!==undefined){ const p={sar:toNum($("#s_sar").value),kwd:toNum($("#s_kwd").value),fee:toNum($("#s_fee").value)};
+  if (t.dataset.savesettings!==undefined){ const sr=toNum($("#s_sar").value), kr=toNum($("#s_kwd").value), p={sar:sr>0?1/sr:null,kwd:kr>0?1/kr:null,fee:toNum($("#s_fee").value)};
     if (!p.sar||!p.kwd){ toast("أدخل أسعاراً صحيحة"); return; }
     if (p.fee==null){ toast("أدخل رسوم الشحن الافتراضية (اكتب 0 لو ما في رسوم)"); return; } saveSettings(p); return; }
   if (t.dataset.addtrader!==undefined){ const n=$("#newTrader").value.trim(); if(!n) return; if(S.settings.traders.includes(n)){toast("موجود");return;}
