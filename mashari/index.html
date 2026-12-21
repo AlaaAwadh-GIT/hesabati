@@ -63,7 +63,7 @@ tfoot td{font-weight:700;border-top:2px solid var(--line)}
 <div id="gate" hidden><div class="bx"><div style="font-size:42px">🔒</div><h2 id="gname"></h2><p>اكتب الرقم السري</p>
  <input id="gpin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••"><div class="msg" id="gmsg"></div>
  <button id="gok" type="button">فتح</button><button class="sec" id="gbio" type="button" hidden>👆 فتح بالبصمة</button></div></div>
-<header><a href="../">→ حساباتي</a><h1>مشاريعي</h1><p>العسل والصرافة جنب بعض: كم ربحت، وكم دخلك كاش، وكم سحبت لنفسك.</p></header>
+<header><a href="../">→ حساباتي</a><h1>مشاريعي</h1><p>العسل والصرافة جنب بعض: كم ربحت، وكم سحبت لنفسك.</p></header>
 <main id="main"><div class="wait">لحظة، أجيب الأرقام…</div></main>
 <script>
 {
@@ -229,13 +229,6 @@ function render() {
    ${rows.length ? `<tfoot><tr><td>المجموع</td><td class="n">${$u(T.hNet)}</td><td class="n">${$u(T.sNet)}</td><td class="n">${$u(T.exp)}</td><td class="n">${$u(T.ye)}</td><td class="n">${$s(left)}</td></tr></tfoot>` : ''}
   </table></div>
 
-  <h2>العسل: الربح والكاش</h2>
-  <p class="m">الربح هو اللي كسبته على الورق. الكاش هو الفلوس اللي دخلت وطلعت فعلاً. لو الربح أكبر من صافي الكاش، الفرق غالباً عند المحلات أو في بضاعة ما انباعت بعد.</p>
-  <div class="tbl"><table>
-   <thead><tr><th>الشهر</th><th class="n">صافي الربح</th><th class="n">الكاش اللي دخلك</th><th class="n">الكاش اللي طلع</th><th class="n">صافي الكاش</th></tr></thead>
-   <tbody>${rows.filter(r => r.hNet || r.hIn || r.hOut).reverse().map(r => `<tr><td>${mShort(r.m)}</td><td class="n">${$u(r.hNet)}</td><td class="n">${$u(r.hIn)}</td><td class="n">${$u(r.hOut)}</td><td class="n">${$s(r.hCash)}</td></tr>`).join('') || `<tr><td colspan="5" class="m">ما فيه أرقام للعسل في ${year}.</td></tr>`}</tbody>
-   <tfoot><tr><td>المجموع</td><td class="n">${$u(T.hNet)}</td><td class="n">${$u(T.hIn)}</td><td class="n">${$u(T.hOut)}</td><td class="n">${$s(T.hCash)}</td></tr></tfoot>
-  </table></div>
   <p class="m">كل المبالغ بالدولار. ربح الصرافة وحوالاتك لليمن بأسعار الصرف المحفوظة في تطبيق الصرافة. مصاريفي بسعر صرف كل شهر. ${fresh ? 'الأرقام محدّثة من Google ✓' : pullErr ? 'ما قدرت أتصل بـ Google، الأرقام من هذا الجهاز.' : 'الأرقام من هذا الجهاز.'}</p>`;
 }
 $('main').addEventListener('click', e => { const b = e.target.closest('[data-y]'); if (b) { year = +b.dataset.y; render(); } });
