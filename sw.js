@@ -1,9 +1,10 @@
 /* يخلي التطبيقات تفتح بدون إنترنت */
-const V = 'hesabati-v39';
+const V = 'hesabati-v40';
 const FILES = ['./', 'index.html', 'manifest.json', 'lib/sync.js', 'lib/zip.js', 'lib/lock.js',
   'sarafa/', 'sarafa/index.html', 'sarafa/core.js', 'sarafa/template.json', 'sarafa/manifest.json',
   'honey/', 'honey/index.html', 'honey/template.json', 'honey/manifest.json',
   'expenses/', 'expenses/index.html', 'expenses/manifest.json',
+  'mashari/', 'mashari/index.html',
   'icons/home-192.png', 'icons/sarafa-192.png', 'icons/honey-192.png', 'icons/expenses-192.png',
   'icons/home-512.png', 'icons/sarafa-512.png', 'icons/honey-512.png', 'icons/expenses-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });

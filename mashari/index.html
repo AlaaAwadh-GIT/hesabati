@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-app="launcher">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مشاريعي</title>
+<meta name="theme-color" content="#0b4433">
+<link rel="apple-touch-icon" href="../icons/home-192.png">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="../lib/sync.js"></script>
+<script src="../sarafa/core.js"></script>
+<style>
+/* مشاريعي: العسل والصرافة جنب بعض — الربح، الكاش، وكم سحبت لنفسك */
+:root{color-scheme:light dark;--bg:light-dark(#eef3f0,#08130f);--card:light-dark(#fff,#112019);--ink:light-dark(#11211a,#e6efe9);--mut:light-dark(#5d7068,#93a89e);--line:light-dark(#dbe5df,#20362c);
+ --green:#0f5a43;--gold:#d4a73c;--honey:#c98a12;--good:light-dark(#0f7a52,#5fd39a);--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(160deg,#0f5a43,#0b4433);color:#fff;padding:calc(52px + env(safe-area-inset-top)) max(5vw,18px) 22px;border-bottom:3px solid var(--gold)}
+header a{color:#fff;opacity:.8;font-size:14px;text-decoration:none}
+h1{margin:4px 0 0;font-size:clamp(28px,7vw,40px);line-height:1.15}
+header p{margin:6px 0 0;opacity:.85;font-size:14px}
+main{max-width:860px;margin:0 auto;padding:16px max(4vw,14px) 48px}
+h2{font-size:19px;margin:24px 0 8px}
+.yrs{display:flex;gap:8px;flex-wrap:wrap}
+.yrs button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.yrs button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.c.all{border:2px solid var(--gold)}
+.c h3{margin:0 0 6px;font-size:17px;display:flex;align-items:center;gap:8px}
+.c h3 i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.r{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
+.r span{color:var(--mut);font-size:14px}
+.r b,.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.r.tot{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.r.tot span{color:var(--ink);font-weight:600}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.say{margin-top:10px;font-size:14px;padding:8px 10px;border-radius:10px;background:light-dark(#f2f6f3,#0c1914)}
+.tbl{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:12px}
+td.n,th.n{text-align:left;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+tfoot td{font-weight:700;border-top:2px solid var(--line)}
+.m{color:var(--mut);font-size:13px;margin:6px 2px}
+.note{background:#fff4dc;border:1px solid #e7c063;border-radius:14px;padding:12px 14px;color:#3a2a00;font-size:14px;margin-top:12px}
+#gate{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(160deg,#0f5a43,#0b4433);color:#fff}
+#gate[hidden]{display:none}
+#gate .bx{width:100%;max-width:360px;text-align:center}
+#gate h2{margin:8px 0 4px;font-size:21px}#gate p{margin:0 0 14px;opacity:.85;font-size:15px}
+#gate input{display:block;width:100%;font:700 26px/1 Tahoma,sans-serif;letter-spacing:10px;text-align:center;direction:ltr;padding:14px;border-radius:14px;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;margin-bottom:10px;outline:none}
+#gate input:focus{border-color:var(--gold)}
+#gate button{font:700 17px/1 "IBM Plex Sans Arabic",Tahoma,sans-serif;width:100%;min-height:50px;border:0;border-radius:14px;cursor:pointer;margin-top:6px;background:var(--gold);color:#1b1404}
+#gate button.sec{background:rgba(255,255,255,.16);color:#fff}
+#gate .msg{min-height:24px;font-size:14px;color:#ffd7a8}
+#gate.honey{background:linear-gradient(160deg,#c98a12,#7a4f05)}
+.wait{color:var(--mut);padding:30px 0;text-align:center}
+@media(max-width:520px){th,td{padding:8px 4px;font-size:12.5px}th{font-size:11px}}
+</style>
+</head>
+<body>
+<div id="gate" hidden><div class="bx"><div style="font-size:42px">🔒</div><h2 id="gname"></h2><p>اكتب الرقم السري</p>
+ <input id="gpin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••"><div class="msg" id="gmsg"></div>
+ <button id="gok" type="button">فتح</button><button class="sec" id="gbio" type="button" hidden>👆 فتح بالبصمة</button></div></div>
+<header><a href="../">→ حساباتي</a><h1>مشاريعي</h1><p>العسل والصرافة جنب بعض: كم ربحت، وكم دخلك كاش، وكم سحبت لنفسك.</p></header>
+<main id="main"><div class="wait">لحظة، أجيب الأرقام…</div></main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const mName = k => MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4);
+const mShort = k => MON[+k.slice(5, 7) - 1];
+const todayK = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+const f2 = v => (Math.abs(v) < 0.005 ? 0 : v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const $u = v => '<b class="num ' + (v < -0.5 ? 'neg' : '') + '">' + (v < -0.5 ? '−' : '') + '$' + f2(Math.abs(v)) + '</b>';
+const $s = v => '<b class="num ' + (v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '') + '">' + (v > 0.5 ? '+' : v < -0.5 ? '−' : '') + '$' + f2(Math.abs(v)) + '</b>';
+const num = v => { if (v == null || v === '') return null; if (typeof v === 'number') return isFinite(v) ? v : null;
+  const t = String(v).trim().replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x0660).replace(/\u066B/g, '.').replace(/[\u066C\s,]/g, ''); return t === '' || isNaN(+t) ? null : +t; };
+
+/* ---------- البيانات: من الجهاز أولاً، وبعدها من Google لو فيه إنترنت (قراءة فقط) ---------- */
+const APPS = ['sarafa', 'honey', 'expenses'];
+const store = { sarafa: new Map(), honey: new Map(), expenses: new Map() }; // col|id -> {data, del, ts}
+function idbAll() {
+  return new Promise(ok => {
+    let r; try { r = indexedDB.open('hesabati', 1); } catch (e) { return ok([]); }
+    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('docs')) d.createObjectStore('docs', { keyPath: 'k' }); if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta'); };
+    r.onerror = () => ok([]);
+    r.onsuccess = () => { const out = []; try { const c = r.result.transaction(['docs']).objectStore('docs').openCursor();
+      c.onsuccess = () => { const x = c.result; if (!x) { r.result.close(); return ok(out); } out.push(x.value); x.continue(); }; c.onerror = () => ok(out); } catch (e) { ok(out); } };
+  });
+}
+function put(app, col, id, rec) { const k = col + '|' + id, cur = store[app].get(k); if (!cur || (rec.ts || 0) > (cur.ts || 0)) store[app].set(k, rec); }
+async function pull(app) {
+  const l = window.Hesabati && Hesabati.getLink(); if (!l || !navigator.onLine) return false;
+  let since = 0;
+  for (let i = 0; i < 20; i++) {
+    const res = await fetch(l.u, { method: 'POST', body: JSON.stringify({ op: 'sync', app, since, changes: [] }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
+    if (!res.ok) throw new Error('http'); const j = await res.json(); if (!j.ok) throw new Error('server');
+    const docs = j.docs || []; docs.forEach(d => put(app, d.col, String(d.id), { data: d.del ? null : d.data, del: d.del ? 1 : 0, ts: d.ts }));
+    if (!docs.length || j.cursor == null || j.cursor === since) break; since = j.cursor;
+  }
+  return true;
+}
+const docs = (app, col) => [...store[app].entries()].filter(([k, v]) => k.startsWith(col + '|') && !v.del && v.data).map(([k, v]) => ({ ...v.data, _id: k.slice(col.length + 1) }));
+const one = (app, col, id) => { const v = store[app].get(col + '|' + id); return v && !v.del ? v.data : null; };
+
+/* ---------- القفل: نفس الرقم السري حق كل تطبيق (الصرافة والعسل) ---------- */
+const LOCKS = { sarafa: 'العلاء للصرافة والتحويلات', honey: 'نظام حسابات العسل' };
+const isOpen = a => { const t = +sessionStorage.getItem('hesabati-open-' + a) || 0; return t && Date.now() - t < 5 * 60 * 1000; };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function hashPin(pin, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, k, 256);
+  return btoa(String.fromCharCode(...new Uint8Array(b)));
+}
+function pinOf(a) {
+  const p = one(a, '_lock', 'pin'); if (p && p.hash) return p;
+  try { const l = JSON.parse(localStorage.getItem('hesabati-lock-' + a) || 'null') || {}; if (l.hash) return { salt: l.salt, hash: l.hash }; } catch (e) {}
+  return null;
+}
+function ask(a) {
+  return new Promise(done => {
+    const g = $('gate'), pin = pinOf(a); if (!pin || isOpen(a)) return done();
+    g.className = a; g.hidden = false; $('gname').textContent = LOCKS[a]; $('gmsg').textContent = ''; $('gpin').value = ''; setTimeout(() => $('gpin').focus(), 50);
+    let bio = null; try { bio = (JSON.parse(localStorage.getItem('hesabati-lock-' + a) || 'null') || {}).bio || null; } catch (e) {}
+    const ok = () => { sessionStorage.setItem('hesabati-open-' + a, String(Date.now())); g.hidden = true; done(); };
+    let fails = 0, waitUntil = 0;
+    $('gok').onclick = async () => {
+      if (Date.now() < waitUntil) { $('gmsg').textContent = 'محاولات كثيرة، انتظر شوي'; return; }
+      if ((await hashPin($('gpin').value.trim(), unb64(pin.salt))) === pin.hash) return ok();
+      if (++fails >= 5) { fails = 0; waitUntil = Date.now() + 30000; }
+      $('gpin').value = ''; $('gmsg').textContent = 'الرقم غير صحيح'; $('gpin').focus();
+    };
+    $('gpin').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('gok').click(); } };
+    $('gbio').hidden = !bio;
+    const tryBio = async () => { try { const r = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(bio) }], userVerification: 'required', timeout: 60000 } }); if (r) ok(); } catch (e) {} };
+    $('gbio').onclick = tryBio; if (bio) tryBio();
+  });
+}
+
+/* ---------- العسل: نفس حسابات تطبيق العسل ---------- */
+function honey() {
+  const st = Object.assign({ sar: 0.2667, kwd: 1.4084, fee: 1200 }, one('honey', 'config', 'settings') || {});
+  const sh = docs('honey', 'shipments'), ex = docs('honey', 'expenses'), sa = docs('honey', 'sales'), pa = docs('honey', 'payments');
+  const rate = c => c === 'دولار أمريكي' ? 1 : c === 'ريال سعودي' ? st.sar : st.kwd;
+  const codes = new Set(sh.map(s => s.code));
+  const exp = ex.map(e => ({ ...e, usd: (num(e.amount) != null && e.cur) ? num(e.amount) * (num(e.rate) ?? rate(e.cur)) : null, type: num(e.amount) == null ? '' : !e.code ? 'عام' : codes.has(e.code) ? 'شحنة' : 'كود خاطئ' }));
+  const ship = {};
+  sh.forEach(s => { const q = num(s.qty) || 0, value = q * (num(s.price) || 0), shipUsd = (num(s.fee) ?? num(s.feeDef) ?? num(st.fee) ?? 0) * (num(s.sar) ?? st.sar);
+    const other = exp.filter(e => e.code === s.code && e.usd != null).reduce((a, e) => a + e.usd, 0);
+    ship[s.code] = { ...s, value, shipUsd, costKg: q ? (value + shipUsd + other) / q : null }; });
+  const M = {}, m_ = k => M[k] || (M[k] = { profit: 0, general: 0, cin: 0, cout: 0 });
+  sa.forEach(x => { const q = num(x.qty), p = num(x.price); if (q == null || p == null) return; const rev = q * p * (num(x.kwd) ?? st.kwd), s = ship[x.code];
+    if (!x.date) return; const m = m_(x.date.slice(0, 7));
+    if (s && s.costKg != null) m.profit += rev - q * s.costKg;
+    if (x.pay === 'مدفوع') m.cin += rev; });
+  exp.forEach(e => { if (e.usd == null || !e.date) return; const m = m_(e.date.slice(0, 7)); if (e.type === 'عام') m.general += e.usd; m.cout += e.usd; });
+  pa.forEach(p => { const a = num(p.amount); if (a != null && p.date) m_(p.date.slice(0, 7)).cin += a * (num(p.kwd) ?? st.kwd); });
+  Object.values(ship).forEach(s => { if (s.date) m_(s.date.slice(0, 7)).cout += s.value + s.shipUsd; });
+  Object.values(M).forEach(m => { m.net = m.profit - m.general; m.cash = m.cin - m.cout; });
+  return M;
+}
+/* ---------- الصرافة: من حسابات التطبيق نفسه (core.js) ---------- */
+const SDEF = { currencies: ['ريال يمني', 'ريال سعودي', 'دولار أمريكي', 'دينار أردني'], clients: Array(20).fill(''), exchangers: Array(8).fill(''), openClients: Array.from({ length: 20 }, () => [0, 0, 0, 0]), openEx: Array.from({ length: 8 }, () => [0, 0, 0, 0]), personal: Array(20).fill(false), rates: [530, 3.81, 1, 0.709] };
+function sarafa(months) {
+  const C = window.Core, M = {}; if (!C) return M;
+  const cfg = { ...JSON.parse(JSON.stringify(SDEF)), ...(one('sarafa', 'app', 'config') || {}) }, txs = docs('sarafa', 'tx');
+  if (!txs.length) return M;
+  const O = C.overview(txs, cfg);
+  const pr = C.monthly(O.txs, cfg, months), pe = C.personalMonthly(O.txs, cfg, months);
+  months.forEach((m, i) => { M[m] = { net: pr[i].net, mine: pe[i].usd }; });
+  return M;
+}
+/* ---------- مصاريفي: كل شهر بسعر صرفه ---------- */
+const DEFK = [{ id: 'jo', rate: 0.708 }, { id: 'ye', rate: 1620 }, { id: 'eg', rate: 48 }, { id: 'sa', rate: 3.75 }];
+function rateOf(k, m) { const r = k && k.rates; if (r) { if (r[m] > 0) return r[m]; const ks = Object.keys(r).filter(x => r[x] > 0).sort(); let b = null; for (const x of ks) { if (x <= m) b = x; else break } if (b) return r[b]; if (ks.length) return r[ks[0]]; } return (k && k.rate > 0) ? k.rate : 1; }
+function expenses() {
+  const c = one('expenses', 'config', 'countries'), ks = c && Array.isArray(c.ks) && c.ks.length ? c.ks : DEFK, M = {};
+  docs('expenses', 'entries').forEach(e => { if (!e.d || !(+e.a > 0)) return; const m = e.d.slice(0, 7), k = ks.find(x => x.id === (e.k || 'jo')) || { rate: 1 }; M[m] = (M[m] || 0) + e.a / rateOf(k, m); });
+  return M;
+}
+
+/* ---------- العرض ---------- */
+let year = +todayK().slice(0, 4), fresh = false, pullErr = false;
+function render() {
+  const H = honey(), E = expenses();
+  const allK = [...new Set([...Object.keys(H), ...Object.keys(E), ...docs('sarafa', 'tx').map(t => (t.date || '').slice(0, 7))])].filter(k => /^\d{4}-\d{2}$/.test(k) && +k.slice(0, 4) >= 2020);
+  const years = [...new Set(allK.map(k => +k.slice(0, 4)).concat(+todayK().slice(0, 4)))].sort((a, b) => b - a);
+  if (!years.includes(year)) year = years[0];
+  const last = year < +todayK().slice(0, 4) ? 12 : +todayK().slice(5);
+  const months = Array.from({ length: last }, (_, i) => year + '-' + pad(i + 1));
+  const SR = sarafa(months);
+  const rows = months.map(m => { const h = H[m] || {}, s = SR[m] || {};
+    return { m, hNet: h.net || 0, hIn: h.cin || 0, hOut: h.cout || 0, hCash: h.cash || 0, sNet: s.net || 0, exp: E[m] || 0, ye: s.mine || 0 }; })
+    .filter(r => r.hNet || r.hIn || r.hOut || r.sNet || r.exp || r.ye);
+  const T = rows.reduce((a, r) => { for (const k in r) if (k !== 'm') a[k] = (a[k] || 0) + r[k]; return a; }, {});
+  ['hNet', 'hIn', 'hOut', 'hCash', 'sNet', 'exp', 'ye'].forEach(k => T[k] = T[k] || 0);
+  const hLeft = T.hNet - T.exp, sLeft = T.sNet - T.ye, prof = T.hNet + T.sNet, draw = T.exp + T.ye, left = prof - draw;
+  const has = a => docs(a, a === 'sarafa' ? 'tx' : a === 'honey' ? 'sales' : 'entries').length > 0;
+  const missing = APPS.filter(a => !has(a)).map(a => ({ sarafa: 'الصرافة', honey: 'العسل', expenses: 'مصاريفي' })[a]);
+  const say = (v, who) => v >= 0 ? `✓ سحبت أقل من ربح ${who}، وبقي لك ${'$' + f2(v)}.` : `⚠️ سحبت أكثر من ربح ${who} بـ ${'$' + f2(-v)}، يعني أخذت من رأس المال.`;
+  $('main').innerHTML = `
+  <div class="yrs">${years.map(y => `<button type="button" data-y="${y}" aria-pressed="${y === year}">${y}</button>`).join('')}</div>
+  ${missing.length ? `<div class="note">ما لقيت بيانات ${missing.join(' و')} على هذا الجهاز${navigator.onLine ? '' : ' (بدون إنترنت الآن)'}. افتح ${missing.length > 1 ? 'التطبيقات' : 'التطبيق'} مرة وهو متصل بالإنترنت، وبعدها ترجع الأرقام هنا.</div>` : ''}
+  <div class="cards">
+   <div class="c"><h3><i style="background:var(--honey)"></i>العسل</h3>
+    <div class="r"><span>صافي الربح</span>${$u(T.hNet)}</div>
+    <div class="r"><span>سحبت لنفسي (مصاريفي)</span>${$u(T.exp)}</div>
+    <div class="r tot"><span>الباقي</span>${$s(hLeft)}</div>
+    <div class="say">${say(hLeft, 'العسل')}</div></div>
+   <div class="c"><h3><i style="background:var(--green)"></i>الصرافة</h3>
+    <div class="r"><span>صافي الربح</span>${$u(T.sNet)}</div>
+    <div class="r"><span>حوالاتي لليمن</span>${$u(T.ye)}</div>
+    <div class="r tot"><span>الباقي</span>${$s(sLeft)}</div>
+    <div class="say">${say(sLeft, 'الصرافة')}</div></div>
+   <div class="c all"><h3>المشروعين مع بعض</h3>
+    <div class="r"><span>الربح</span>${$u(prof)}</div>
+    <div class="r"><span>السحب</span>${$u(draw)}</div>
+    <div class="r tot"><span>الباقي</span>${$s(left)}</div>
+    <div class="say">${prof > 0.5 || T.hNet || T.sNet ? (T.hNet >= T.sNet ? `العسل جاب ${prof > 0 ? Math.round(Math.max(T.hNet, 0) / Math.max(prof, 1) * 100) : 0}% من ربحك هذي السنة.` : `الصرافة جابت ${prof > 0 ? Math.round(Math.max(T.sNet, 0) / Math.max(prof, 1) * 100) : 0}% من ربحك هذي السنة.`) : 'ما فيه ربح مسجّل هذي السنة بعد.'}</div></div>
+  </div>
+
+  <h2>كل شهر</h2>
+  <div class="tbl"><table>
+   <thead><tr><th>الشهر</th><th class="n">ربح العسل</th><th class="n">ربح الصرافة</th><th class="n">مصاريفي</th><th class="n">حوالاتي لليمن</th><th class="n">الباقي</th></tr></thead>
+   <tbody>${rows.length ? [...rows].reverse().map(r => `<tr><td>${mShort(r.m)}</td><td class="n">${$u(r.hNet)}</td><td class="n">${$u(r.sNet)}</td><td class="n">${$u(r.exp)}</td><td class="n">${$u(r.ye)}</td><td class="n">${$s(r.hNet + r.sNet - r.exp - r.ye)}</td></tr>`).join('') : `<tr><td colspan="6" class="m">ما فيه أرقام لسنة ${year}.</td></tr>`}</tbody>
+   ${rows.length ? `<tfoot><tr><td>المجموع</td><td class="n">${$u(T.hNet)}</td><td class="n">${$u(T.sNet)}</td><td class="n">${$u(T.exp)}</td><td class="n">${$u(T.ye)}</td><td class="n">${$s(left)}</td></tr></tfoot>` : ''}
+  </table></div>
+
+  <h2>العسل: الربح والكاش</h2>
+  <p class="m">الربح هو اللي كسبته على الورق. الكاش هو الفلوس اللي دخلت وطلعت فعلاً. لو الربح أكبر من صافي الكاش، الفرق غالباً عند المحلات أو في بضاعة ما انباعت بعد.</p>
+  <div class="tbl"><table>
+   <thead><tr><th>الشهر</th><th class="n">صافي الربح</th><th class="n">الكاش اللي دخلك</th><th class="n">الكاش اللي طلع</th><th class="n">صافي الكاش</th></tr></thead>
+   <tbody>${rows.filter(r => r.hNet || r.hIn || r.hOut).reverse().map(r => `<tr><td>${mShort(r.m)}</td><td class="n">${$u(r.hNet)}</td><td class="n">${$u(r.hIn)}</td><td class="n">${$u(r.hOut)}</td><td class="n">${$s(r.hCash)}</td></tr>`).join('') || `<tr><td colspan="5" class="m">ما فيه أرقام للعسل في ${year}.</td></tr>`}</tbody>
+   <tfoot><tr><td>المجموع</td><td class="n">${$u(T.hNet)}</td><td class="n">${$u(T.hIn)}</td><td class="n">${$u(T.hOut)}</td><td class="n">${$s(T.hCash)}</td></tr></tfoot>
+  </table></div>
+  <p class="m">كل المبالغ بالدولار. ربح الصرافة وحوالاتك لليمن بأسعار الصرف المحفوظة في تطبيق الصرافة. مصاريفي بسعر صرف كل شهر. ${fresh ? 'الأرقام محدّثة من Google ✓' : pullErr ? 'ما قدرت أتصل بـ Google، الأرقام من هذا الجهاز.' : 'الأرقام من هذا الجهاز.'}</p>`;
+}
+$('main').addEventListener('click', e => { const b = e.target.closest('[data-y]'); if (b) { year = +b.dataset.y; render(); } });
+
+(async () => {
+  for (const r of await idbAll()) if (store[r.app]) put(r.app, r.col, String(r.id), { data: r.data, del: r.del, ts: r.ts || 0 });
+  // لو الجهاز جديد وما فيه الرقم السري محفوظ، نجيب البيانات من Google قبل القفل
+  const pulled = Promise.all(APPS.map(a => pull(a).catch(() => { pullErr = true; return false; }))).then(r => { fresh = r.some(Boolean) && !pullErr; });
+  if (Object.keys(LOCKS).some(a => !pinOf(a))) await pulled;
+  for (const a of Object.keys(LOCKS)) await ask(a);
+  render();
+  await pulled; render();
+})();
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt >= 5 * 60 * 1000) location.reload(); });
+}
+</script>
+</body>
+</html>

@@ -201,6 +201,13 @@ function compute(){
   });
 
   const shipArr = Object.values(ship);
+  /* الكاش الحقيقي كل شهر: الداخل = مبيعات نقداً + تحصيلات، الطالع = شراء العسل والشحن + كل المصروفات */
+  const cash = {}, cm_ = k => cash[k] || (cash[k] = {k, inSale:0, inPay:0, buy:0, exp:0});
+  sales.forEach(x => { if (x.pay==="مدفوع" && x.rev!=null && x.date) cm_(monthKey(x.date)).inSale += x.rev; });
+  S.payments.forEach(p => { const a=num(p.amount); if (a!=null && p.date) cm_(monthKey(p.date)).inPay += a*(num(p.kwd) ?? st.kwd); });
+  shipArr.forEach(x => { if (x.date) cm_(monthKey(x.date)).buy += x.value + x.shipUsd; });
+  exp.forEach(e => { if (e.usd!=null && e.date) cm_(monthKey(e.date)).exp += e.usd; });
+  const cashMonthly = Object.values(cash).sort((a,b)=>a.k.localeCompare(b.k)).map(c => ({...c, cin:c.inSale+c.inPay, cout:c.buy+c.exp, net:c.inSale+c.inPay-c.buy-c.exp}));
   /* المستودع: البضاعة الواصلة من التجار قبل الشحن. كل شحنة «تُخصم من المستودع» تنقص منه */
   const whIn = S.warehouse.map(w=>({...w, kind:"in", q:num(w.qty)||0}));
   const whOut = S.shipments.filter(s=>s.wh==="نعم").map(s=>({id:s.id, date:s.date, code:s.code, kind:"out", q:num(s.qty)||0}));
@@ -224,7 +231,7 @@ function compute(){
       ["مبيعات بدون تاريخ", sales.filter(s=>s.totalK!=null && !s.date).length],
       ["المستودع بالسالب (شُحن أكثر من الموجود)", wh.bal< -1e-9 ? 1 : 0]]};
   sum.whBal = wh.bal;
-  return {exp, ship, shipArr, sales, traders, monthly, sum, wh};
+  return {exp, ship, shipArr, sales, traders, monthly, sum, wh, cashMonthly};
 }
 
 /* ---------- rendering ---------- */
@@ -451,13 +458,30 @@ function traderMonthly(t){
     ${cut("months",ks,3).map(k=>`<tr><td>${k?monthName(k):"بدون تاريخ"}</td><td><b>${kg(by[k].qty)}</b></td>
       <td>${k?chgPill(chg(by[k].qty,(by[prevMonth(k)]||{}).qty||0)):"—"}</td><td>${kwd(by[k].total)}</td><td>${by[k].n}</td></tr>`).join("")}</table></div>${moreBtn("months",ks.length,3)}`;
 }
+function cashV(C){
+  if (!C.cashMonthly.length) return "";
+  const net = {}; C.monthly.forEach(m=>net[m.k]=m.net);
+  const ks = [...new Set([...C.cashMonthly.map(c=>c.k), ...C.monthly.map(m=>m.k)])].sort().reverse();
+  const byK = {}; C.cashMonthly.forEach(c=>byK[c.k]=c);
+  return `<h2 style="margin-top:16px">الربح والكاش</h2>
+  <p class="m">الربح هو اللي كسبته على الورق. الكاش هو الفلوس اللي دخلت وطلعت فعلاً. لو الربح أكبر من صافي الكاش، الفرق غالباً عند المحلات (لسه ما دفعوا) أو في بضاعة اشتريتها وما انباعت بعد.</p>
+  <div class="tbl"><table>
+    <tr><th>الشهر</th><th>صافي الربح</th><th>الكاش اللي دخلك</th><th>الكاش اللي طلع</th><th>صافي الكاش</th></tr>
+    ${ks.map(k=>{ const c=byK[k]||{cin:0,cout:0,net:0,inSale:0,inPay:0,buy:0,exp:0}, n=net[k]||0;
+      return `<tr><td>${monthName(k)}</td><td class="${sgn(n)}">${usd(n)}</td>
+      <td title="نقداً ${f(c.inSale)} + تحصيلات ${f(c.inPay)}">${usd(c.cin)}</td>
+      <td title="عسل وشحن ${f(c.buy)} + مصروفات ${f(c.exp)}">${usd(c.cout)}</td>
+      <td class="${sgn(c.net)}"><b>${usd(c.net)}</b></td></tr>`; }).join("")}</table></div>
+  <p class="m">الكاش اللي دخلك = مبيعات نقداً + تحصيلات من المحلات. الكاش اللي طلع = شراء العسل والشحن (بتاريخ الشحنة) + كل المصروفات.</p>`;
+}
 function monthlyV(C){
-  if (!C.monthly.length) return `<h2>الشهري</h2>`+emptyMsg("لا توجد بيانات بعد");
+  if (!C.monthly.length && !C.cashMonthly.length) return `<h2>الشهري</h2>`+emptyMsg("لا توجد بيانات بعد");
+  if (!C.monthly.length) return `<h2>الشهري</h2>`+cashV(C);
   return `<h2>الأرباح الشهرية</h2><div class="tbl"><table>
     <tr><th>الشهر</th><th>الكمية</th><th>الإيراد</th><th>التكلفة</th><th>ربح المبيعات</th><th>مصروفات عامة</th><th>الصافي $</th><th>الصافي د.أ</th><th>النسبة</th></tr>
     ${[...C.monthly].reverse().map(m=>`<tr><td>${monthName(m.k)}</td><td>${kg(m.qty)}</td><td>${usd(m.rev)}</td><td>${usd(m.cost)}</td>
       <td class="${sgn(m.profit)}">${usd(m.profit)}</td><td>${usd(m.general)}</td><td class="${sgn(m.net)}"><b>${usd(m.net)}</b></td>
-      <td>${kwd(m.netK)}</td><td>${pct(m.margin)}</td></tr>`).join("")}</table></div>`;
+      <td>${kwd(m.netK)}</td><td>${pct(m.margin)}</td></tr>`).join("")}</table></div>${cashV(C)}`;
 }
 /* ---------- الجرد السنوي ---------- */
 /* حسابات الجرد حتى تاريخ D: المستودع، المخزن (المتبقي من الشحنات)، اللي لك عند التجار، الربح، والمقارنة بجرد السنة الماضية */
