@@ -583,7 +583,7 @@ function upFx(){
   const isC = xIsC();
   $('xexBox').style.display = isC?'none':''; $('xclBox').style.display = isC?'':'none'; $('xcostBox').style.display = isC && !xPers()?'':'none';
   $('xpaste').style.display = isC?'none':''; if (isC) $('xpBox').style.display = 'none';
-  $('xl1').textContent = isC?'ينزل من حساب العميل':'لكم (يزيد لي عنده)'; $('xl2').textContent = isC?'ينقيد على العميل':'عليكم (ينقص من حسابي)';
+  $('xl1').textContent = isC?'له (ينزل من حساب العميل)':'لكم (يزيد لي عنده)'; $('xl2').textContent = isC?'عليه (يتقيد على العميل)':'عليكم (ينقص من حسابي)';
   $('xl3').textContent = isC?'سعرك للعميل':'السعر';
   const o = {type:T.FX, date:$('fdate').value}, err = readFx(o), L = [];
   const m = C.fxMul(cfg, o.cur, o.cur2, o.rate);
