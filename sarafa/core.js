@@ -1,6 +1,6 @@
 /* core.js — حسابات + تصدير Excel. يعمل في المتصفح وفي node للاختبار */
 (function (G) {
-  const T = { TR: 'تحويل', PC: 'تسديد عميل', PX: 'تسديد صراف' };
+  const T = { TR: 'تحويل', PC: 'تسديد عميل', PX: 'تسديد صراف', FX: 'مصارفة' };
   const isNum = v => typeof v === 'number' && isFinite(v);
   // مطابقة الأسماء: تتجاهل المسافات الزائدة (بداية/نهاية/مكررة) والرموز الخفية وحالة الأحرف
   const nk = s => String(s).replace(/[​-‏‪-‮⁦-⁩﻿ـ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -17,6 +17,25 @@
     if (t.type === T.TR && isNum(t.amt) && isNum(t.pct)) return t.amt * t.pct;
     return null;
   }
+  /* مصارفة (تحويل رصيد من عملة لعملة) — عملية واحدة لها طرفان، لصراف أو لعميل:
+       صراف: amt/cur = «لكم» (يزيد لي عنده)  ·  amt2/cur2 = «عليكم» (ينقص من حسابي عنده)
+       عميل: amt/cur = ينزل من اللي عليه      ·  amt2/cur2 = ينقيد عليه
+     rate = السعر، cost = سعر التكلفة، gain = ربح فرق السعر بعملة cur2 (للعميل فقط)، ref = رقم الإشعار */
+  const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
+  const isFx = t => t.type === T.FX;
+  const fxGain = t => isFx(t) && isNum(t.gain) ? t.gain : null;
+  // هل السعر يُضرب أو يُقسم؟ نختار الأقرب لأسعار الإعدادات (كم = 1 دولار). يرجّع null لو ناقص شي
+  function fxMul(cfg, cur, cur2, rate) {
+    const a = cfg.currencies.findIndex(c => eq(c, cur)), b = cfg.currencies.findIndex(c => eq(c, cur2));
+    if (a < 0 || b < 0 || a === b || !(rate > 0)) return null;
+    const E = Math.log((+cfg.rates[b] || 1) / (+cfg.rates[a] || 1)), L = Math.log(rate);
+    return Math.abs(L - E) <= Math.abs(-L - E);
+  }
+  function fxConv(cfg, cur, cur2, rate, amt, back) {
+    const m = fxMul(cfg, cur, cur2, rate); if (m == null || !isNum(amt)) return null;
+    return r2(m !== !!back ? amt * rate : amt / rate);
+  }
+  const fxDesc = (t, to) => `مصارفة ${to ? 'إلى ' + (t.cur2 || '') : 'من ' + (t.cur || '')}${isNum(t.rate) ? ' بسعر ' + t.rate : ''}${t.ref ? ' (رقم ' + t.ref + ')' : ''}`;
   // نفس منطق العمود O: تاريخ صحيح (2020+) وإلا تاريخ الصف السابق
   function withEff(txs) {
     const s = [...txs].sort((a, b) => a.seq - b.seq);
@@ -40,10 +59,11 @@
     return cfg.currencies.map((c, k) => {
       const owed = sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.cur, c), t => t.amt)
         + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.cur, c), t => t._mine)
-        + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.excCur, c) && charged(t), t => t.exc);
-      const paid = sum(txs, t => eq(t.client, n) && t.type === T.PC && eq(t.cur, c), t => t.amt);
+        + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.excCur, c) && charged(t), t => t.exc)
+        + sum(txs, t => eq(t.client, n) && isFx(t) && eq(t.cur2, c), t => t.amt2);
+      const paid = sum(txs, t => eq(t.client, n) && (t.type === T.PC || isFx(t)) && eq(t.cur, c), t => t.amt);
       const open = +(cfg.openClients[i] || [])[k] || 0;
-      const comm = sum(allTxs, t => eq(t.client, n) && eq(t.cur, c), t => t._mine);
+      const comm = sum(allTxs, t => eq(t.client, n) && eq(t.cur, c), t => t._mine) + sum(allTxs, t => eq(t.client, n) && eq(t.cur2, c), fxGain);
       return { owed, paid, open, bal: owed - paid + open, comm };
     });
   }
@@ -59,6 +79,8 @@
         if (t.type === T.TR && eq(t.excCur, c) && charged(t) && isNum(t.exc)) { comm += t.exc; desc = desc || 'عمولة تحويل'; }
         deb += comm;
         if (t.type === T.PC && eq(t.cur, c) && isNum(t.amt)) { cred += t.amt; desc = 'سداد'; }
+        if (isFx(t) && eq(t.cur, c) && isNum(t.amt)) { cred += t.amt; desc = fxDesc(t, true); }
+        if (isFx(t) && eq(t.cur2, c) && isNum(t.amt2)) { deb += t.amt2; desc = fxDesc(t, false); }
         if (!desc || (!deb && !cred)) continue;
         const d = t._eff || '';
         if (from && d < from) { open += deb - cred; bal = open; continue; }
@@ -83,6 +105,8 @@
         if (t.type === T.TR && eq(t.excCur, c) && isNum(t.exc)) { comm = t.exc; cred += t.exc; desc = desc || 'عمولة تحويل'; }
         if (t.type === T.PX && eq(t.cur, c) && isNum(t.amt)) { deb += t.amt; desc = 'دفعة'; }
         if (exGets(t) && eq(t.cur, c) && isNum(t.amt)) { deb += t.amt; desc = 'سداد عميل'; }
+        if (isFx(t) && eq(t.cur, c) && isNum(t.amt)) { deb += t.amt; desc = fxDesc(t, true); }
+        if (isFx(t) && eq(t.cur2, c) && isNum(t.amt2)) { cred += t.amt2; desc = fxDesc(t, false); }
         if (!desc || (!deb && !cred)) continue;
         if ((t.type === T.TR || t.type === T.PC) && t.client) desc += ' — ' + t.client;
         const d = t._eff || '';
@@ -119,8 +143,9 @@
     const n = cfg.exchangers[i]; if (!n) return null; const txs = live(allTxs, cfg);
     return cfg.currencies.map((c, k) => {
       const owe = sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.cur, c), t => t.amt)
-        + sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.excCur, c), t => t.exc);
-      const paid = sum(txs, t => eq(t.ex, n) && (t.type === T.PX || exGets(t)) && eq(t.cur, c), t => t.amt);
+        + sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.excCur, c), t => t.exc)
+        + sum(txs, t => eq(t.ex, n) && isFx(t) && eq(t.cur2, c), t => t.amt2);
+      const paid = sum(txs, t => eq(t.ex, n) && (t.type === T.PX || isFx(t) || exGets(t)) && eq(t.cur, c), t => t.amt);
       const open = +(cfg.openEx[i] || [])[k] || 0;
       return { owe, paid, open, bal: paid - owe + open };
     });
@@ -136,7 +161,7 @@
     const clients = cfg.clients.map((_, i) => clientBal(txs, cfg, i));
     const exch = cfg.exchangers.map((_, i) => exBal(txs, cfg, i));
     const cur = cfg.currencies.map((c, k) => {
-      const mine = sum(txs, t => eq(t.cur, c), t => t._mine);
+      const mine = sum(txs, t => eq(t.cur, c), t => t._mine) + sum(txs, t => eq(t.cur2, c), fxGain);
       const exc = sum(txs, t => eq(t.excCur, c) && t.type === T.TR, t => t.exc);
       const cb = clients.reduce((s, r, i) => s + (r && !isPersonal(cfg, i) ? r[k].bal : 0), 0);
       const eb = exch.reduce((s, r) => s + (r ? r[k].bal : 0), 0);
@@ -170,7 +195,7 @@
       const inM = t => monthKey(t._eff) === m;
       let mine = 0, exc = 0;
       cfg.currencies.forEach((c, k) => {
-        mine += sum(txs, t => inM(t) && eq(t.cur, c), t => t._mine) / r[k];
+        mine += (sum(txs, t => inM(t) && eq(t.cur, c), t => t._mine) + sum(txs, t => inM(t) && eq(t.cur2, c), fxGain)) / r[k];
         exc += sum(txs, t => inM(t) && eq(t.excCur, c) && t.type === T.TR && !charged(t) && !isPersonalTx(cfg, t, pn), t => t.exc) / r[k];
       });
       return { m, mine, exc, net: mine - exc };
@@ -249,7 +274,7 @@
       inner.replace(cre, (m, col, r, attrs) => { cells.push({ col, xml: m, s: (attrs.match(/ s="\d+"/) || [''])[0] }); return m; });
       for (const col in u) {
         const ref = col + rowNum; let c = cells.find(x => x.col === col);
-        if (!c) { c = { col, s: '' }; cells.push(c); }
+        if (!c) { const L = /^[P-V]$/.test(col) && cells.find(x => x.col === 'L'); c = { col, s: L ? L.s : '' }; cells.push(c); } // P-V أعمدة المصارفة: بتنسيق عمود الملاحظات
         c.xml = cellXml(ref, c.s, u[col]);
       }
       cells.sort((a, b) => colNum(a.col) - colNum(b.col));
@@ -267,6 +292,19 @@
       if (!placed) xml = xml.replace('</sheetData>', rowXml + '</sheetData>');
     }
     return xml;
+  }
+  /* المصارفات في Excel: أعمدة إضافية P..V في الرئيسية، ومعادلات الأرصدة والأرباح تشملها (فقط إذا فيه مصارفات) */
+  const FXH = { P: 'مصارفة: إلى عملة', Q: 'مصارفة: المبلغ المقابل', R: 'السعر', S: 'سعر التكلفة', T: 'رقم الإشعار', U: 'ربح فرق السعر', V: 'ملاحظة المصارفة' };
+  function fxFormulas(x) {
+    return x.replace(/SUMIFS\((?:[^()]|\([^()]*\))*\)/g, m => {
+      const leg2 = v => m.replace(/^SUMIFS\(الرئيسية!\$[A-Z]\$5:\$[A-Z]\$/, `SUMIFS(الرئيسية!$${v}$5:$${v}$`).replace(/\$E\$5:\$E\$/g, '$P$5:$P$');
+      if (/^SUMIFS\(الرئيسية!\$F\$/.test(m)) {
+        if (/"تسديد (عميل|صراف)"/.test(m)) return `(${m}+${m.replace(/"تسديد (عميل|صراف)"/, `"${T.FX}"`)})`;
+        if (m.includes('"تحويل"')) return `(${m}+${leg2('Q').replace('"تحويل"', `"${T.FX}"`)})`;
+      }
+      if (/^SUMIFS\(الرئيسية!\$H\$/.test(m) && !m.includes('"تحويل"')) return `(${m}+${leg2('U')})`;
+      return m;
+    });
   }
   function serial(iso) { const [y, m, d] = iso.split('-').map(Number); const s = (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5; return s < 61 ? s - 1 : s; }
   const numOr = v => (v === undefined || v === null || v === '') ? null : v;
@@ -291,7 +329,8 @@
     // بدون حد لعدد العمليات: القالب فيه 1000 صف (5..1004)، ونمدّه إذا زادت العمليات
     const LAST = Math.max(1004, ...txs.map(t => +t.seq || 0));
     const grow = x => LAST > 1004 ? x.replace(/(\$[A-Z]+\$)1004\b/g, '$1' + LAST) : x;
-    const main = {};
+    const main = {}, hasFx = txs.some(isFx);
+    if (hasFx) main[4] = { ...FXH };
     for (let r = 5; r <= LAST; r++) {
       const t = bySeq.get(r) || {}; const u = {};
       u.A = t.date ? serial(t.date) : (t.dateRaw || null);
@@ -299,6 +338,10 @@
       u.B = numOr(t.type); u.C = numOr(canon(t.client, cfg.clients)); u.D = numOr(canon(t.ex, cfg.exchangers)); u.E = numOr(t.cur); u.F = numOr(t.amt); u.G = numOr(t.pct);
       u.H = isNum(t.mine) ? t.mine : { f: `IF(AND(B${r}="تحويل",ISNUMBER(F${r}),ISNUMBER(G${r})),F${r}*G${r},"")` };
       u.I = numOr(t.exc); u.J = numOr(t.excCur); u.K = exGets(t) ? EXIN_X : t.type === T.PC && t.exIn ? 'لا' : numOr(t.charge); u.L = noteVal(t.note);
+      if (isFx(t)) {
+        u.L = `${fxDesc(t, true)} = ${isNum(t.amt2) ? t.amt2.toLocaleString('en-US') : '—'}${t.note != null && t.note !== '' ? ' — ' + t.note : ''}`;
+        Object.assign(u, { P: numOr(canon(t.cur2, cfg.currencies)), Q: numOr(t.amt2), R: numOr(t.rate), S: numOr(t.cost), T: numOr(t.ref), U: numOr(t.gain), V: noteVal(t.note) });
+      }
       main[r] = u;
     }
     const set = {};
@@ -331,10 +374,13 @@
       if (plan[e.name] || /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name)) {
         let raw = e.method === 8 ? await inflate(e.data) : e.data;
         let x = grow(renameAll(new TextDecoder().decode(raw))).replace(/(الرئيسية!\$K\$5:\$K\$\d+,")&lt;&gt;لا"/g, '$1نعم"');
+        if (hasFx) x = fxFormulas(x);
         // صفحات الصرافين: «سدّدت له» تشمل تسديدات العملاء المقيّدة على الصراف
         x = x.replace(/SUMIFS\(((?:(?!SUMIFS)[^()])*)"تسديد صراف"([^()]*)\)/g, (m, a, z) => { const k = (a.match(/الرئيسية!\$B(\$5:)\$B(\$\d+)/) || []); return k[1] ? `(${m}+SUMIFS(${a}"تسديد عميل"${z},الرئيسية!$K${k[1]}$K${k[2]},"${EXIN_X}"))` : m; });
         if (e.name === template.sheets.main) x = x.replace('"نعم,لا"', `"نعم,لا,${EXIN_X}"`);
+        if (e.name === template.sheets.main && hasFx) x = x.replace('"تحويل,تسديد عميل,تسديد صراف"', `"تحويل,تسديد عميل,تسديد صراف,${T.FX}"`).replace('</cols>', '<col width="16" customWidth="1" min="16" max="22"/></cols>');
         if (e.name === template.sheets.main && LAST > 1004) x = extendMain(x, LAST);
+        if (e.name === template.sheets.main && hasFx) x = x.replace(/(<dimension ref="A1:)O/, '$1V');
         if (plan[e.name]) x = editSheet(x, plan[e.name]);
         const u8 = new TextEncoder().encode(x);
         const d = await deflate(u8);
@@ -406,6 +452,10 @@
       if (o.type === T.PC && o.ex && o.charge) { o.exIn = eq(o.charge, EXIN_X) ? 'نعم' : 'لا'; }
       if (eq(o.charge, EXIN_X)) delete o.charge;
       const l = val(M, 'L' + r); if (l != null && l !== '') o.note = l;
+      if (o.type === T.FX) {
+        delete o.note; sv('cur2', 'P'); nv('amt2', 'Q'); nv('rate', 'R'); nv('cost', 'S'); sv('ref', 'T'); nv('gain', 'U');
+        const nt = val(M, 'V' + r); if (nt != null && nt !== '') o.note = nt;
+      }
       if (Object.keys(o).length > 1) txs.push(o);
     }
     const cfg = JSON.parse(JSON.stringify(baseCfg));
@@ -421,5 +471,5 @@
     for (let k = 0; k < 4; k++) { const v = num(val(B, 'O' + (4 + k))); if (v) cfg.rates[k] = v; }
     return { cfg, txs };
   }
-  G.Core = { T, isNum, eq, charged, exGets, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf, closeYear, undoClose, isClosed, full };
+  G.Core = { T, isNum, eq, charged, exGets, isFx, fxGain, fxMul, fxConv, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf, closeYear, undoClose, isClosed, full };
 })(typeof window !== 'undefined' ? window : globalThis);

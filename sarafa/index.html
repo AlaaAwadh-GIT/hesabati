@@ -178,10 +178,16 @@ function renderHero(){
 
 /* ---------- العمليات ---------- */
 const typeCls = t => t===T.TR?'t1':t===T.PC?'t2':t===T.PX?'t3':'';
+const isFx = t => !!T.FX && t.type===T.FX;
 function txCard(t, other){
   const dateTxt = t.date || t.dateRaw || '';
   const who = other!==undefined ? esc(other||'') : [t.client, t.ex].filter(Boolean).map(esc).join(' ← ');
   const mine = t._mine;
+  if (isFx(t)) return `<div class="tx" data-id="${t._id}">
+      <div><span class="tag">${esc(t.type)}</span>${C.isClosed(cfg,t)?'<span class="tag">🔒</span>':''}<span class="sub num">${esc(dateTxt) || '<span class="mut">بدون تاريخ</span>'}</span>
+        <div class="who">${other!==undefined ? esc(sh(t.cur))+' ← '+esc(sh(t.cur2)) : (who||'<span class="mut">—</span>')}</div>
+        <div class="sub">${[C.isNum(t.rate)?`السعر: <span class="num">${fmt(t.rate,4)}</span>`:'', t.ref?`رقم <span class="num">${esc(t.ref)}</span>`:'', C.isNum(t.gain)?`ربحي: <span class="num">${fmt(t.gain)}</span> ${esc(sh(t.cur2))}`:'', t.note!=null&&t.note!==''?esc(t.note):''].filter(Boolean).join(' · ')}</div></div>
+      <div class="amt">${money(t.amt)} <span class="sub">${esc(sh(t.cur))}</span><div class="sub">${t.ex?'عليّ':'صارت'} ${money(t.amt2)} ${esc(sh(t.cur2))}</div></div></div>`;
   return `<div class="tx" data-id="${t._id}">
       <div><span class="tag ${typeCls(t.type)}">${esc(t.type||'—')}</span>${C.isClosed(cfg,t)?'<span class="tag">🔒</span>':''}<span class="sub num">${esc(dateTxt) || '<span class="mut">بدون تاريخ</span>'}</span>
         <div class="who">${who || '<span class="mut">—</span>'}</div>
@@ -192,12 +198,12 @@ function opsView(){
   const months = [...new Set(O.txs.map(t=>t._eff.slice(0,7)).filter(Boolean))].sort().reverse();
   const q = flt.q.trim().toLowerCase();
   let list = O.txs.filter(t => (!flt.type || t.type===flt.type) && (!flt.month || t._eff.slice(0,7)===flt.month)
-    && (!q || [t.client,t.ex,t.note,t.amt,t.cur].some(v => String(v??'').toLowerCase().includes(q))));
+    && (!q || [t.client,t.ex,t.note,t.amt,t.cur,t.amt2,t.cur2,t.ref].some(v => String(v??'').toLowerCase().includes(q))));
   list = list.slice().reverse();
   const items = list.slice(0, shown).map(t => txCard(t)).join('');
   return `<div class="bar"><input id="q" type="search" placeholder="بحث: اسم، مبلغ، ملاحظة" value="${esc(flt.q)}">
       <select id="fm"><option value="">كل الأشهر</option>${months.map(m=>`<option value="${m}" ${m===flt.month?'selected':''}>${monthName(m)}</option>`).join('')}</select></div>
-    <div class="chips" style="margin-bottom:12px">${['',T.TR,T.PC,T.PX].map(x=>`<button class="chip ${flt.type===x?'on':''}" data-t="${x}">${x||'الكل'}</button>`).join('')}</div>
+    <div class="chips" style="margin-bottom:12px">${['',T.TR,T.PC,T.PX,T.FX].filter(x=>x!=null).map(x=>`<button class="chip ${flt.type===x?'on':''}" data-t="${x}">${x||'الكل'}</button>`).join('')}</div>
     <div class="note">${list.length} عملية · عدد كل العمليات ${O.txs.length}</div>
     <div class="card list">${items || '<div class="empty">لا توجد عمليات</div>'}${list.length>shown?`<button class="more" id="more">عرض المزيد (${list.length-shown})</button>`:''}</div>`;
 }
@@ -217,7 +223,7 @@ function balancesView(){
   ${(allMonths ? ms.slice().reverse() : ms.slice(-3).reverse()).map(r=>`<tr><td><b>${monthName(r.m)}</b></td><td class="n">${money(r.mine)}</td><td class="n">${money(r.exc)}</td><td class="n"><b>${money(r.net)}</b></td></tr>`).join('')}
   <tr class="tot"><td>الإجمالي</td><td class="n">${money(tot.mine)}</td><td class="n">${money(tot.exc)}</td><td class="n">${money(tot.net)}</td></tr></tbody></table>
   ${ms.length>3?`<button class="more" id="allM">${allMonths?'عرض آخر 3 أشهر فقط ▲':`عرض كل الأشهر (${ms.length}) ▼`}</button>`:''}
-  <div class="note">سعر الصرف (كم = 1 دولار): ${cur.map((c,k)=>`${esc(c)} <b class="num">${fmt(cfg.rates[k],3)}</b>`).join(' · ')} — تغييره من الإعدادات.</div></div>
+  <div class="note">سعر الصرف (كم = 1 دولار): ${cur.map((c,k)=>`${esc(c)} <b class="num">${fmt(cfg.rates[k],3)}</b>`).join(' · ')} — تغييره من الإعدادات.${O.txs.some(t=>isFx(t)&&C.isNum(t.gain))?' «عمولاتي» تشمل ربح فرق السعر من مصارفات العملاء.':''}</div></div>
   ${personalView()}
   <h2>نظرة عامة حسب العملة</h2>
   <div class="card"><table class="stack"><thead><tr><th>العملة</th><th class="n">إجمالي عمولاتي</th><th class="n">إجمالي عمولات الصرافين</th><th class="n">رصيد العملاء (+ لي / - عليّ)</th><th class="n">رصيد الصرافين (+ لي / - عليّ)</th><th class="n">الصافي</th></tr></thead><tbody>
@@ -506,10 +512,26 @@ function openForm(t){
   const sel = (id, arr, val, blank=true) => `<select id="${id}">${blank?'<option value="">—</option>':''}${(val&&!arr.some(a=>a===val)?[val]:[]).concat(arr.filter(Boolean)).map(x=>`<option value="${esc(x)}" ${x===val?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
   const pctTxt = C.isNum(e.pct) ? +(e.pct*100).toFixed(6) : '';
   $('panel').innerHTML = `<h3>${t?'تعديل عملية':'عملية جديدة'}</h3>
-   <div class="f"><label>نوع الحركة</label><div class="seg" id="ftype">${[T.TR,T.PC,T.PX].map(x=>`<button type="button" class="${e.type===x?'on':''}">${x}</button>`).join('')}</div></div>
+   <div class="f"><label>نوع الحركة</label><div class="seg" id="ftype" style="${T.FX?'grid-template-columns:repeat(2,1fr)':''}">${[T.TR,T.PC,T.PX,T.FX].filter(Boolean).map(x=>`<button type="button" class="${e.type===x?'on':''}">${x}</button>`).join('')}</div></div>
    <div class="g2"><div class="f"><label>التاريخ</label><input id="fdate" type="date" value="${e.date||''}"></div>
-   <div class="f"><label>العملة</label>${sel('fcur',cur,e.cur)}</div></div>
+   <div class="f" id="fcurBox"><label>العملة</label>${sel('fcur',cur,e.cur)}</div>
+   <div class="f" id="xrefBox" style="display:none"><label>رقم الإشعار (اختياري)</label><input id="xref" inputmode="numeric" value="${esc(e.ref??'')}"></div></div>
    ${e.dateRaw&&!e.date?`<div class="note">التاريخ الأصلي مكتوب كنص: ${esc(e.dateRaw)} — اختر تاريخاً لتصحيحه.</div>`:''}
+   <div id="fxBox" style="display:none">
+     <button type="button" class="btn gold" id="xpaste" style="width:100%;margin-bottom:8px">لصق إشعار الصراف</button>
+     <div class="f" id="xpBox" style="display:none"><label>الصق رسالة الصراف هنا (رسالة واحدة أو الثنتين)</label><textarea id="xptxt" rows="5" style="width:100%;font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px"></textarea></div>
+     <div class="f"><label>المصارفة عند</label><div class="seg" id="xside" style="grid-template-columns:1fr 1fr"><button type="button" data-s="x" class="${isFx(e)&&e.client?'':'on'}">صراف</button><button type="button" data-s="c" class="${isFx(e)&&e.client?'on':''}">عميل</button></div></div>
+     <div class="f" id="xexBox"><label>الصراف</label>${sel('xex',cfg.exchangers,isFx(e)?e.ex:'')}</div>
+     <div class="f" id="xclBox"><label>العميل</label>${sel('xcl',cfg.clients,isFx(e)?e.client:'')}</div>
+     <div class="g2"><div class="f"><label id="xl1"></label><input id="xamt" inputmode="decimal" value="${isFx(e)?e.amt??'':''}"></div>
+     <div class="f"><label>العملة</label>${sel('xcur',cur,isFx(e)?e.cur:'ريال سعودي')}</div></div>
+     <div class="f"><label id="xl3">السعر</label><input id="xrate" inputmode="decimal" value="${isFx(e)?e.rate??'':''}" placeholder="مثال 141 أو 3.80"></div>
+     <div class="g2"><div class="f"><label id="xl2"></label><input id="xamt2" inputmode="decimal" value="${isFx(e)?e.amt2??'':''}"></div>
+     <div class="f"><label>العملة</label>${sel('xcur2',cur,isFx(e)?e.cur2:'ريال يمني')}</div></div>
+     <div class="f" id="xcostBox"><label>سعر التكلفة <span class="sub">(السعر الأصلي عليك، لحساب ربحك — لا يظهر للعميل)</span></label><input id="xcost" inputmode="decimal" value="${isFx(e)?e.cost??'':''}" placeholder="اختياري"></div>
+     <div class="calc" id="xinfo" style="display:block;margin-bottom:12px"></div>
+   </div>
+   <div id="trBox">
    <div class="g2"><div class="f"><label>العميل</label>${sel('fcl',cfg.clients,e.client)}</div>
    <div class="f"><label>الصراف</label>${sel('fex',cfg.exchangers,e.ex)}</div></div>
    <div class="f" id="fexinBox"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fexin" style="width:20px;min-height:20px;flex:none" ${t&&t.type===T.PC&&t.ex&&!C.exGets(t)?'':'checked'}> <span>تقييد المبلغ على الصراف (استلمه من العميل)</span></label></div>
@@ -521,11 +543,99 @@ function openForm(t){
    <div class="g2" style="margin-top:12px"><div class="f"><label>عمولة الصراف</label><div class="numwrap"><input id="fexc" inputmode="decimal" value="${e.exc??''}"><button type="button" class="pm" data-pm="fexc" aria-label="تغيير الإشارة">±</button></div></div>
    <div class="f"><label>عملة عمولة الصراف</label>${sel('fexcur',cur,e.excCur)}</div></div>
    <div class="f"><label>تحميل عمولة الصراف على العميل؟ <span class="sub">(الفارغ = لا)</span></label>${sel('fch',['نعم','لا'],e.charge)}</div>
+   </div>
    <div class="f"><label>ملاحظات</label><input id="fnote" value="${esc(e.note??'')}"></div>
    <div class="acts"><button class="btn pri" id="fsave">حفظ</button><button class="btn" id="fcancel">إلغاء</button>${t?'<button class="btn dng" id="fdel">حذف</button>':''}</div>
    <div id="fdelc"></div>`;
   $('sheet').classList.add('open');
-  markNeg(); upMine();
+  xLead = 1; xDup = false; markNeg(); upMine();
+}
+/* ---------- المصارفة ---------- */
+let xLead = 1, xDup = false; // xLead: أي مبلغ كتبه المستخدم (الثاني ينحسب)
+const formType = () => $('ftype').querySelector('.on').textContent;
+const xIsC = () => $('xside').querySelector('.on').dataset.s==='c';
+const xPers = () => { const i = cfg.clients.findIndex(n => n && C.eq(n, $('xcl').value)); return i>=0 && C.isPersonal(cfg, i); };
+// يحسب المبلغ المقابل من السعر بعد أي تعديل
+function xCalc(id){
+  if (id==='xamt') xLead = 1;
+  if (id==='xamt2') { if (pnum($('xamt').value)==null || xLead===2) xLead = 2; else return; }
+  if (!['xamt','xamt2','xrate','xcur','xcur2'].includes(id)) return;
+  const rate = pnum($('xrate').value), src = $(xLead===1?'xamt':'xamt2'), dst = $(xLead===1?'xamt2':'xamt'), a = pnum(src.value);
+  if (!(rate>0) || !(a>0)) return;
+  const v = C.fxConv(cfg, $('xcur').value, $('xcur2').value, rate, a, xLead===2);
+  if (v!=null) dst.value = v;
+}
+function readFx(o){ // يرجّع نص الخطأ أو null
+  const isC = xIsC(), who = $(isC?'xcl':'xex').value; if (who) o[isC?'client':'ex'] = who;
+  o.cur = $('xcur').value; o.cur2 = $('xcur2').value;
+  const n = {}; for (const k of ['amt','amt2','rate','cost']) { n[k] = pnum($('x'+k).value); if (Number.isNaN(n[k])) return 'تأكد من كتابة الأرقام بشكل صحيح'; if (n[k]!=null && !(n[k]>0)) return 'اكتب المبالغ والأسعار بدون سالب'; }
+  for (const k of ['amt','amt2','rate']) if (n[k]!=null) o[k] = n[k];
+  if (isC && n.cost!=null && !xPers()) { o.cost = n.cost; const c = C.fxConv(cfg, o.cur, o.cur2, n.cost, n.amt); if (c!=null && n.amt2!=null) o.gain = +(n.amt2 - c).toFixed(2); }
+  const ref = $('xref').value.trim(); if (ref) o.ref = ref;
+  if (!who) return isC ? 'اختر العميل' : 'اختر الصراف';
+  if (!o.cur || !o.cur2 || o.cur===o.cur2) return 'اختر عملتين مختلفتين';
+  if (o.amt==null || o.amt2==null) return 'اكتب المبلغين (أو المبلغ والسعر)';
+  if (!o.date) return 'اختر التاريخ';
+  return null;
+}
+const xSame = o => o.ref ? txs.find(t => isFx(t) && t._id!==editing._id && C.eq(String(t.ref??''), o.ref) && C.eq(t.ex||t.client||'', o.ex||o.client||'')) : null;
+function upFx(){
+  const isC = xIsC();
+  $('xexBox').style.display = isC?'none':''; $('xclBox').style.display = isC?'':'none'; $('xcostBox').style.display = isC && !xPers()?'':'none';
+  $('xpaste').style.display = isC?'none':''; if (isC) $('xpBox').style.display = 'none';
+  $('xl1').textContent = isC?'ينزل من حساب العميل':'لكم (يزيد لي عنده)'; $('xl2').textContent = isC?'ينقيد على العميل':'عليكم (ينقص من حسابي)';
+  $('xl3').textContent = isC?'سعرك للعميل':'السعر';
+  const o = {type:T.FX, date:$('fdate').value}, err = readFx(o), L = [];
+  const m = C.fxMul(cfg, o.cur, o.cur2, o.rate);
+  if (m!=null) L.push(`كل 1 ${esc(m?o.cur:o.cur2)} = <b class="num">${fmt(o.rate,4)}</b> ${esc(m?o.cur2:o.cur)}`);
+  if (o.gain!=null) L.push(`ربحك من فرق السعر: <b class="num ${o.gain<0?'neg':'pos'}">${fmt(o.gain)}</b> ${esc(o.cur2)}`);
+  if (m!=null && o.amt && o.amt2 && !err) { const x = C.fxConv(cfg, o.cur, o.cur2, o.rate, o.amt); if (Math.abs(x-o.amt2) > Math.max(0.02, x*0.005)) L.push(`<span class="neg">انتبه: حسب السعر المفروض يكون ${fmt(x)}</span>`); }
+  if (!err) {
+    // الرصيد بعد الحفظ (نفس حسابات التطبيق بالضبط)
+    const id = editing._id, base = txs.filter(t => !id || t._id!==id).concat([{...o, seq: editing.seq || txs.reduce((a,t)=>Math.max(a,t.seq||0),4)+1}]);
+    const B = C.overview(base, cfg), i = (isC?cfg.clients:cfg.exchangers).findIndex(n => n && C.eq(n, isC?o.client:o.ex)), row = (isC?B.clients:B.exch)[i];
+    if (row) L.push('<b>الرصيد بعد العملية:</b> ' + [o.cur,o.cur2].map(c => { const k = cfg.currencies.findIndex(z=>C.eq(z,c)), v = k<0?0:row[k].bal;
+      return `${esc(sh(c))} ` + (Math.abs(v)<0.005 ? 'صفر' : `${v>0?'لي':'عليّ'} <span class="num">${fmt(Math.abs(v))}</span>`); }).join(' · '));
+  }
+  if (xSame(o)) L.push(`<span class="neg">إشعار رقم ${esc(o.ref)} مسجّل من قبل لنفس الاسم</span>`);
+  $('xinfo').innerHTML = L.length ? L.map(x=>`<div>${x}</div>`).join('') : '<span class="mut">اكتب المبلغ والسعر، والمبلغ المقابل ينحسب تلقائياً.</span>';
+}
+// يقرأ إشعار الصراف: «لكم ١٠٠ سعودي … سعر ١٤١» و/أو «عليكم ١٤٬١٠٠ يمني»
+function parseNotice(raw){
+  const s = String(raw).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069*_]/g,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/[٬،]/g,',');
+  const N = '(\\d[\\d,]*(?:\\.\\d+)?)', cu = w => /سعود/.test(w)?'ريال سعودي':/يمن/.test(w)?'ريال يمني':/دولار/.test(w)?'دولار أمريكي':/دينار|[أا]ردن/.test(w)?'دينار أردني':null;
+  const W = '((?:ريال|دولار|دينار)?[ \\t]*[^\\s\\d]+)';
+  const o = {}, refs = [...s.matchAll(/الرقم\s*:?\s*(\d+)/g)].map(m=>m[1]);
+  if (new Set(refs).size > 1) return {err:'هذي إشعارات عمليات مختلفة — الصق إشعار عملية وحدة'};
+  if (refs[0]) o.ref = refs[0];
+  const d = s.match(/التاريخ\s*:?\s*(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/); if (d) o.date = `${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`;
+  const rt = s.match(new RegExp('سعر\\s*:?\\s*' + N)); if (rt) o.rate = pnum(rt[1]);
+  const put = (side, amt, w) => { const c = cu(w), a = pnum(amt); if (!c || !(a>0)) return; if (side==='لكم') { o.amt = a; o.cur = c; } else { o.amt2 = a; o.cur2 = c; } };
+  for (const line of s.split(/\n/)) {
+    if (/الرصيد/.test(line)) continue;
+    const m = line.match(new RegExp('(?:^|\\s)(لكم|عليكم)\\s*:?\\s*' + N + '\\s*' + W)); if (m) put(m[1], m[2], m[3]);
+  }
+  // رسالة واحدة فقط: الطرف الثاني مكتوب في نفس الرسالة
+  const other = s.match(new RegExp('يقابلها\\s*' + N + '\\s*' + W)) || s.match(new RegExp('(?:^|\\n)\\s*' + N + '\\s*' + W + '\\s+(?:بيع|شراء)'));
+  if (other && o.amt!=null && o.amt2==null) put('عليكم', other[1], other[2]);
+  else if (other && o.amt2!=null && o.amt==null) put('لكم', other[1], other[2]);
+  if (o.amt==null || o.amt2==null || !o.rate || o.cur===o.cur2) return {err:'ما قدرت أقرأ الإشعار — تأكد إنه إشعار بيع/شراء عملة، أو اكتبه يدوياً'};
+  const first = (s.split('\n').find(x=>x.trim())||''), hit = cfg.exchangers.filter(n => n && first.split(/\s+/).some(w => w.length>2 && C.eq(w, n.trim().split(/\s+/)[0])));
+  if (hit.length===1) o.ex = hit[0];
+  return o;
+}
+function applyNotice(raw){
+  const o = parseNotice(raw); if (o.err) return toast(o.err);
+  for (const [k,id] of [['amt','xamt'],['amt2','xamt2'],['rate','xrate'],['ref','xref'],['cur','xcur'],['cur2','xcur2']]) $(id).value = o[k] ?? '';
+  if (o.date) $('fdate').value = o.date; if (o.ex) $('xex').value = o.ex;
+  xLead = 1; xDup = false; $('xpBox').style.display = 'none'; $('xptxt').value = ''; upMine();
+  toast(o.ex ? 'تم — راجع الأرقام واحفظ' : 'تم — اختر الصراف وراجع الأرقام');
+}
+async function pasteNotice(){
+  let t = ''; try { t = await navigator.clipboard.readText(); } catch(e) {}
+  if (!$('xpBox')) return;
+  if (t && !parseNotice(t).err) return applyNotice(t);
+  $('xpBox').style.display = ''; $('xptxt').focus();
 }
 const pnum = v => {
   v = String(v).trim().replace(/\s+/g,'').replace(/[−–—]/g,'-').replace(/٫/g,'.').replace(/[٬،]/g,',')
@@ -539,6 +649,7 @@ function readForm(){
   const e = editing, o = {seq:e.seq};
   o.type = $('ftype').querySelector('.on').textContent;
   const d = $('fdate').value; if (d) o.date = d; else if (e.dateRaw) o.dateRaw = e.dateRaw;
+  if (T.FX && o.type===T.FX) { const err = readFx(o); if (err) return {err}; const nt = $('fnote').value.trim(); if (nt) o.note = /^\d{1,15}$/.test(nt) ? Number(nt) : nt; return o; }
   for (const [k,id] of [['client','fcl'],['ex','fex'],['cur','fcur'],['excCur','fexcur'],['charge','fch']]) { const v=$(id).value; if (v) o[k]=v; }
   if (o.type===T.PC && o.ex) o.exIn = $('fexin').checked ? 'نعم' : 'لا';
   const amt = pnum($('famt').value), pct = pnum($('fpct').value), exc = pnum($('fexc').value);
@@ -552,6 +663,9 @@ function readForm(){
 }
 function upMine(){
   if (!$('fmine')) return;
+  const fx = !!T.FX && formType()===T.FX;
+  $('fxBox').style.display = $('xrefBox').style.display = fx?'':'none'; $('trBox').style.display = $('fcurBox').style.display = fx?'none':'';
+  if (fx) return upFx();
   $('fexinBox').style.display = $('ftype').querySelector('.on').textContent===T.PC && $('fex').value ? '' : 'none';
   const o = readForm();
   $('fmine').textContent = o ? (C.mineVal(o)==null ? '—' : fmt(C.mineVal(o))) : 'رقم غير صحيح';
@@ -559,7 +673,9 @@ function upMine(){
 }
 async function saveTx(){
   const o = readForm(); if (!o) return toast('تأكد من كتابة الأرقام بشكل صحيح');
+  if (o.err) return toast(o.err);
   if (cfg.closedThrough && o.date && o.date <= cfg.closedThrough) return toast('🔒 هذا التاريخ في سنة مقفلة — اختر تاريخ بعد ' + dmy(cfg.closedThrough));
+  if (isFx(o) && !xDup && xSame(o)) { xDup = true; return toast('رقم الإشعار مسجّل من قبل — اضغط حفظ مرة ثانية للتأكيد'); }
   let id;
   if (!o.seq) { const mx = txs.reduce((m,t)=>Math.max(m,t.seq||0),4); o.seq = mx+1; id = newId(o.seq); }
   else id = editing._id || idOf(o.seq);
@@ -641,6 +757,8 @@ $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.pm) { const inp = $(b.dataset.pm); let v = inp.value.trim(); v = v.startsWith('-') ? v.slice(1) : (v ? '-' + v : '-'); inp.value = v; markNeg(); upMine(); return; }
   if (b.parentElement.id==='ftype') { for (const x of b.parentElement.children) x.classList.toggle('on', x===b); upMine(); }
+  else if (b.parentElement.id==='xside') { for (const x of b.parentElement.children) x.classList.toggle('on', x===b); upMine(); }
+  else if (b.id==='xpaste') pasteNotice();
   else if (b.id==='stShare') stShare();
   else if (b.id==='stPdf') stPdf();
   else if (b.dataset.sp) stPeriod(b.dataset.sp);
@@ -651,8 +769,8 @@ $('panel').addEventListener('click', e => {
   else if (b.id==='fdelno') $('fdelc').innerHTML = '';
 });
 function markNeg(){ for (const id of ['famt','fminev','fexc']) { const x=$(id); if (x) x.classList.toggle('isneg', x.value.trim().startsWith('-')); } }
-$('panel').addEventListener('input', e => { if (e.target.id==='fman') $('fmanBox').style.display = e.target.checked?'':'none'; markNeg(); upMine(); });
-$('panel').addEventListener('change', e => { if (e.target.id==='stFrom'||e.target.id==='stTo') { stp = {from:$('stFrom').value, to:$('stTo').value}; stRefresh(); return; } upMine(); });
+$('panel').addEventListener('input', e => { if (e.target.id==='xptxt') { if (e.target.value.length>40 && !parseNotice(e.target.value).err) applyNotice(e.target.value); return; } if (e.target.id==='xref') xDup = false; xCalc(e.target.id); if (e.target.id==='fman') $('fmanBox').style.display = e.target.checked?'':'none'; markNeg(); upMine(); });
+$('panel').addEventListener('change', e => { if (e.target.id==='stFrom'||e.target.id==='stTo') { stp = {from:$('stFrom').value, to:$('stTo').value}; stRefresh(); return; } if (e.target.id==='xptxt') { if (e.target.value.trim()) applyNotice(e.target.value); return; } if (e.target.tagName==='SELECT') xCalc(e.target.id); upMine(); });
 $('view').addEventListener('input', e => { if (e.target.matches('[data-cash]')) { audDirty = true; audCalc(); return; } if (view==='settings' && e.target.closest('.grid-in,[data-rate]')) cfgDirty = true; if (e.target.id==='q') { flt.q = e.target.value; shown = 60; render(); } });
 $('view').addEventListener('change', e => {
   if (e.target.id==='fm') { flt.month = e.target.value; shown = 60; render(); }
