@@ -675,7 +675,8 @@ function upMine(){
   const pay = o && (o.type===T.PC || o.type===T.PX) && o.mine!=null;
   $('fmonBox').style.display = pay ? '' : 'none';
   if (pay) { const add = C.mineOn(o) ? o.mine : 0, a = o.amt||0;
-    $('fmonTxt').textContent = o.type===T.PX ? `يتقيّد على ${o.ex||'الصراف'}: ${fmt(a+add)} ${sh(o.cur)}` : `ينقص من حساب ${o.client||'العميل'}: ${fmt(a-add)} ${sh(o.cur)}`; }
+const px = o.type===T.PX, v = px ? a+add : a-add, who = px ? (o.ex||'الصراف') : (o.client||'العميل');
+    $('fmonTxt').textContent = `${(px ? v>=0 : v<0) ? 'يتقيّد على '+who : 'ينقص من حساب '+who}: ${fmt(Math.abs(v))} ${sh(o.cur)}`; }
 }
 async function saveTx(){
   const o = readForm(); if (!o) return toast('تأكد من كتابة الأرقام بشكل صحيح');
