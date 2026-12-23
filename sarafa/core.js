@@ -17,6 +17,9 @@
     if (t.type === T.TR && isNum(t.amt) && isNum(t.pct)) return t.amt * t.pct;
     return null;
   }
+  /* عمولتي في التسديد: t.mineOn = نعم → تتقيد فوق الحساب (تسديد صراف: على الصراف · تسديد عميل: على العميل).
+     بدون تحديد = لا (العمليات القديمة ما تتغير أرصدتها، والعمولة تدخل في الأرباح فقط) */
+  const mineOn = t => (t.type === T.PC || t.type === T.PX) && typeof t.mineOn === 'string' && nk(t.mineOn) === 'نعم' && isNum(t.mine);
   /* مصارفة (تحويل رصيد من عملة لعملة) — عملية واحدة لها طرفان، لصراف أو لعميل:
        صراف: amt/cur = «لكم» (يزيد لي عنده)  ·  amt2/cur2 = «عليكم» (ينقص من حسابي عنده)
        عميل: amt/cur = ينزل من اللي عليه      ·  amt2/cur2 = ينقيد عليه
@@ -59,6 +62,7 @@
     return cfg.currencies.map((c, k) => {
       const owed = sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.cur, c), t => t.amt)
         + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.cur, c), t => t._mine)
+        + sum(txs, t => eq(t.client, n) && t.type === T.PC && mineOn(t) && eq(t.cur, c), t => t.mine)
         + sum(txs, t => eq(t.client, n) && t.type === T.TR && eq(t.excCur, c) && charged(t), t => t.exc)
         + sum(txs, t => eq(t.client, n) && isFx(t) && eq(t.cur2, c), t => t.amt2);
       const paid = sum(txs, t => eq(t.client, n) && (t.type === T.PC || isFx(t)) && eq(t.cur, c), t => t.amt);
@@ -79,14 +83,16 @@
         if (t.type === T.TR && eq(t.excCur, c) && charged(t) && isNum(t.exc)) { comm += t.exc; desc = desc || 'عمولة تحويل'; }
         deb += comm;
         if (t.type === T.PC && eq(t.cur, c) && isNum(t.amt)) { cred += t.amt; desc = 'سداد'; }
+        const fee = t.type === T.PC && mineOn(t) && eq(t.cur, c) ? t.mine : 0; if (fee) desc = desc || 'عمولة';
         if (isFx(t) && eq(t.cur, c) && isNum(t.amt)) { cred += t.amt; desc = fxDesc(t, true); }
         if (isFx(t) && eq(t.cur2, c) && isNum(t.amt2)) { deb += t.amt2; desc = fxDesc(t, false); }
-        if (!desc || (!deb && !cred)) continue;
+        if (!desc || (!deb && !cred && !fee)) continue;
         const d = t._eff || '';
-        if (from && d < from) { open += deb - cred; bal = open; continue; }
+        if (from && d < from) { open += deb - cred + fee; bal = open; continue; }
         if (to && d && d > to) continue;
         bal += deb - cred;
-        rows.push({ date: t.date || t._eff || t.dateRaw || '', desc, amt: t.type === T.TR && eq(t.cur, c) && isNum(t.amt) ? t.amt : null, comm, deb, cred, bal, note: t.note == null ? '' : String(t.note) });
+        if (deb || cred) rows.push({ date: t.date || t._eff || t.dateRaw || '', desc, amt: t.type === T.TR && eq(t.cur, c) && isNum(t.amt) ? t.amt : null, comm, deb, cred, bal, note: t.note == null ? '' : String(t.note) });
+        if (fee) { bal += fee; rows.push({ date: t.date || t._eff || t.dateRaw || '', desc: 'عمولة السداد', amt: null, comm: 0, deb: fee, cred: 0, bal, note: '' }); }
       }
       return { cur: c, open, rows, bal };
     }).filter(x => x.cur && (x.rows.length || Math.abs(x.bal) > 1e-9));
@@ -104,6 +110,7 @@
         if (t.type === T.TR && eq(t.cur, c) && isNum(t.amt)) { cred += t.amt; amt = t.amt; desc = 'تحويل'; }
         if (t.type === T.TR && eq(t.excCur, c) && isNum(t.exc)) { comm = t.exc; cred += t.exc; desc = desc || 'عمولة تحويل'; }
         if (t.type === T.PX && eq(t.cur, c) && isNum(t.amt)) { deb += t.amt; desc = 'دفعة'; }
+        if (t.type === T.PX && mineOn(t) && eq(t.cur, c)) { comm = t.mine; deb += t.mine; amt = isNum(t.amt) ? t.amt : null; desc = desc || 'عمولة'; }
         if (exGets(t) && eq(t.cur, c) && isNum(t.amt)) { deb += t.amt; desc = 'سداد عميل'; }
         if (isFx(t) && eq(t.cur, c) && isNum(t.amt)) { deb += t.amt; desc = fxDesc(t, true); }
         if (isFx(t) && eq(t.cur2, c) && isNum(t.amt2)) { cred += t.amt2; desc = fxDesc(t, false); }
@@ -145,7 +152,8 @@
       const owe = sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.cur, c), t => t.amt)
         + sum(txs, t => eq(t.ex, n) && t.type === T.TR && eq(t.excCur, c), t => t.exc)
         + sum(txs, t => eq(t.ex, n) && isFx(t) && eq(t.cur2, c), t => t.amt2);
-      const paid = sum(txs, t => eq(t.ex, n) && (t.type === T.PX || isFx(t) || exGets(t)) && eq(t.cur, c), t => t.amt);
+      const paid = sum(txs, t => eq(t.ex, n) && (t.type === T.PX || isFx(t) || exGets(t)) && eq(t.cur, c), t => t.amt)
+        + sum(txs, t => eq(t.ex, n) && t.type === T.PX && mineOn(t) && eq(t.cur, c), t => t.mine);
       const open = +(cfg.openEx[i] || [])[k] || 0;
       return { owe, paid, open, bal: paid - owe + open };
     });
@@ -306,6 +314,16 @@
       return m;
     });
   }
+  /* عمولتي المقيّدة في التسديد: عمود W في الرئيسية، ومعادلات صفحات العملاء والصرافين تشملها (فقط إذا فيه عمليات كذا) */
+  function mineFormulas(x) {
+    const W = m => { const k = m.match(/الرئيسية!\$B\$5:\$B\$(\d+)/); return k ? `,الرئيسية!$W$5:$W$${k[1]},"نعم")` : null; };
+    return x.replace(/SUMIFS\([^()]*\)/g, m => {
+      const w = W(m); if (!w) return m;
+      if (/^SUMIFS\(الرئيسية!\$H\$/.test(m) && m.includes('$C$5') && m.includes('"تحويل"')) return `(${m}+${m.replace('"تحويل"', `"${T.PC}"`).slice(0, -1)}${w})`;
+      if (/^SUMIFS\(الرئيسية!\$F\$/.test(m) && m.includes('$D$5') && m.includes(`"${T.PX}"`)) return `(${m}+${m.replace(/\$F\$5:\$F\$/, '$H$5:$H$').slice(0, -1)}${w})`;
+      return m;
+    });
+  }
   function serial(iso) { const [y, m, d] = iso.split('-').map(Number); const s = (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5; return s < 61 ? s - 1 : s; }
   const numOr = v => (v === undefined || v === null || v === '') ? null : v;
   function noteVal(v) { return v == null ? null : v; }
@@ -329,8 +347,8 @@
     // بدون حد لعدد العمليات: القالب فيه 1000 صف (5..1004)، ونمدّه إذا زادت العمليات
     const LAST = Math.max(1004, ...txs.map(t => +t.seq || 0));
     const grow = x => LAST > 1004 ? x.replace(/(\$[A-Z]+\$)1004\b/g, '$1' + LAST) : x;
-    const main = {}, hasFx = txs.some(isFx);
-    if (hasFx) main[4] = { ...FXH };
+    const main = {}, hasFx = txs.some(isFx), hasMo = txs.some(mineOn);
+    if (hasFx || hasMo) main[4] = { ...(hasFx ? FXH : {}), ...(hasMo ? { W: 'عمولتي مقيّدة على الحساب' } : {}) };
     for (let r = 5; r <= LAST; r++) {
       const t = bySeq.get(r) || {}; const u = {};
       u.A = t.date ? serial(t.date) : (t.dateRaw || null);
@@ -338,6 +356,7 @@
       u.B = numOr(t.type); u.C = numOr(canon(t.client, cfg.clients)); u.D = numOr(canon(t.ex, cfg.exchangers)); u.E = numOr(t.cur); u.F = numOr(t.amt); u.G = numOr(t.pct);
       u.H = isNum(t.mine) ? t.mine : { f: `IF(AND(B${r}="تحويل",ISNUMBER(F${r}),ISNUMBER(G${r})),F${r}*G${r},"")` };
       u.I = numOr(t.exc); u.J = numOr(t.excCur); u.K = exGets(t) ? EXIN_X : t.type === T.PC && t.exIn ? 'لا' : numOr(t.charge); u.L = noteVal(t.note);
+      if (hasMo && (t.type === T.PC || t.type === T.PX) && isNum(t.mine)) u.W = mineOn(t) ? 'نعم' : 'لا';
       if (isFx(t)) {
         u.L = `${fxDesc(t, true)} = ${isNum(t.amt2) ? t.amt2.toLocaleString('en-US') : '—'}${t.note != null && t.note !== '' ? ' — ' + t.note : ''}`;
         Object.assign(u, { P: numOr(canon(t.cur2, cfg.currencies)), Q: numOr(t.amt2), R: numOr(t.rate), S: numOr(t.cost), T: numOr(t.ref), U: numOr(t.gain), V: noteVal(t.note) });
@@ -377,10 +396,11 @@
         if (hasFx) x = fxFormulas(x);
         // صفحات الصرافين: «سدّدت له» تشمل تسديدات العملاء المقيّدة على الصراف
         x = x.replace(/SUMIFS\(((?:(?!SUMIFS)[^()])*)"تسديد صراف"([^()]*)\)/g, (m, a, z) => { const k = (a.match(/الرئيسية!\$B(\$5:)\$B(\$\d+)/) || []); return k[1] ? `(${m}+SUMIFS(${a}"تسديد عميل"${z},الرئيسية!$K${k[1]}$K${k[2]},"${EXIN_X}"))` : m; });
+        if (hasMo) x = mineFormulas(x);
         if (e.name === template.sheets.main) x = x.replace('"نعم,لا"', `"نعم,لا,${EXIN_X}"`);
         if (e.name === template.sheets.main && hasFx) x = x.replace('"تحويل,تسديد عميل,تسديد صراف"', `"تحويل,تسديد عميل,تسديد صراف,${T.FX}"`).replace('</cols>', '<col width="16" customWidth="1" min="16" max="22"/></cols>');
         if (e.name === template.sheets.main && LAST > 1004) x = extendMain(x, LAST);
-        if (e.name === template.sheets.main && hasFx) x = x.replace(/(<dimension ref="A1:)O/, '$1V');
+        if (e.name === template.sheets.main && (hasFx || hasMo)) x = x.replace(/(<dimension ref="A1:)O/, hasMo ? '$1W' : '$1V');
         if (plan[e.name]) x = editSheet(x, plan[e.name]);
         const u8 = new TextEncoder().encode(x);
         const d = await deflate(u8);
@@ -451,6 +471,7 @@
       nv('exc', 'I'); sv('excCur', 'J'); sv('charge', 'K');
       if (o.type === T.PC && o.ex && o.charge) { o.exIn = eq(o.charge, EXIN_X) ? 'نعم' : 'لا'; }
       if (eq(o.charge, EXIN_X)) delete o.charge;
+      if (o.type === T.PC || o.type === T.PX) sv('mineOn', 'W');
       const l = val(M, 'L' + r); if (l != null && l !== '') o.note = l;
       if (o.type === T.FX) {
         delete o.note; sv('cur2', 'P'); nv('amt2', 'Q'); nv('rate', 'R'); nv('cost', 'S'); sv('ref', 'T'); nv('gain', 'U');
@@ -471,5 +492,5 @@
     for (let k = 0; k < 4; k++) { const v = num(val(B, 'O' + (4 + k))); if (v) cfg.rates[k] = v; }
     return { cfg, txs };
   }
-  G.Core = { T, isNum, eq, charged, exGets, isFx, fxGain, fxMul, fxConv, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf, closeYear, undoClose, isClosed, full };
+  G.Core = { T, isNum, eq, charged, exGets, mineOn, isFx, fxGain, fxMul, fxConv, mineVal, withEff, overview, monthly, personalMonthly, isPersonal, monthList, buildXlsx, parseXlsx, clientBal, exBal, clientStatement, exStatement, asOf, closeYear, undoClose, isClosed, full };
 })(typeof window !== 'undefined' ? window : globalThis);

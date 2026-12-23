@@ -191,7 +191,7 @@ function txCard(t, other){
   return `<div class="tx" data-id="${t._id}">
       <div><span class="tag ${typeCls(t.type)}">${esc(t.type||'—')}</span>${C.isClosed(cfg,t)?'<span class="tag">🔒</span>':''}<span class="sub num">${esc(dateTxt) || '<span class="mut">بدون تاريخ</span>'}</span>
         <div class="who">${who || '<span class="mut">—</span>'}</div>
-        <div class="sub">${mine!=null?`عمولتي: <span class="num">${fmt(mine)}</span> ${sh(t.cur)}${C.isNum(t.pct)?` (${fmt(t.pct*100,4)}%)`:''} · `:''}${C.isNum(t.exc)?`عمولة الصراف: <span class="num">${fmt(t.exc)}</span> ${sh(t.excCur)}${t.charge?` · محمّلة: ${esc(t.charge)}`:''}`:''}${C.exGets(t)?`مقيّد على الصراف ${esc(t.ex)}`:''}${t.note!=null&&t.note!==''?` · ${esc(t.note)}`:''}</div></div>
+        <div class="sub">${mine!=null?`عمولتي: <span class="num">${fmt(mine)}</span> ${sh(t.cur)}${C.isNum(t.pct)?` (${fmt(t.pct*100,4)}%)`:''}${C.mineOn(t)?' (مقيّدة على الحساب)':''} · `:''}${C.isNum(t.exc)?`عمولة الصراف: <span class="num">${fmt(t.exc)}</span> ${sh(t.excCur)}${t.charge?` · محمّلة: ${esc(t.charge)}`:''}`:''}${C.exGets(t)?`مقيّد على الصراف ${esc(t.ex)}`:''}${t.note!=null&&t.note!==''?` · ${esc(t.note)}`:''}</div></div>
       <div class="amt">${money(t.amt)} <span class="sub">${esc(sh(t.cur))}</span></div></div>`;
 }
 function opsView(){
@@ -269,7 +269,7 @@ function statementsView(){
     const sum = isC
       ? `<table><thead><tr><th>العملة</th><th class="n">عليه (تحويلات + عمولات)</th><th class="n">سدّد</th><th class="n">الرصيد عليه (مع الافتتاحي)</th><th class="n">عمولتي</th><th class="n">${cfg.closedThrough?"رصيد مدوّر":"رصيد افتتاحي"}</th></tr></thead><tbody>
         ${rows.map((r,k)=>`<tr><td><b>${esc(cfg.currencies[k])}</b></td><td class="n">${money(r.owed)}</td><td class="n">${money(r.paid)}</td><td class="n"><b>${sgn(r.bal)}</b></td><td class="n">${money(r.comm)}</td><td class="n">${money(r.open)}</td></tr>`).join('')}</tbody></table>`
-      : `<table><thead><tr><th>العملة</th><th class="n">عليّ له (تحويلات + عمولته)</th><th class="n">وصله (مني ومن العملاء)</th><th class="n">الرصيد (+ لي / - عليّ)</th><th class="n">${cfg.closedThrough?"رصيد مدوّر":"رصيد افتتاحي"}</th></tr></thead><tbody>
+      : `<table><thead><tr><th>العملة</th><th class="n">عليّ له (تحويلات + عمولته)</th><th class="n">وصله (مني ومن العملاء + عمولتي)</th><th class="n">الرصيد (+ لي / - عليّ)</th><th class="n">${cfg.closedThrough?"رصيد مدوّر":"رصيد افتتاحي"}</th></tr></thead><tbody>
         ${rows.map((r,k)=>`<tr><td><b>${esc(cfg.currencies[k])}</b></td><td class="n">${money(r.owe)}</td><td class="n">${money(r.paid)}</td><td class="n"><b>${sgn(r.bal)}</b></td><td class="n">${money(r.open)}</td></tr>`).join('')}</tbody></table>`;
     const mv = moves.slice().reverse().map(t => txCard(t, isC ? t.ex : t.client)).join('');
     body = `<div class="card scroll">${sum}</div><h2>كشف الحركات <span class="note">${moves.length} حركة — الأحدث أولاً</span></h2>
@@ -540,6 +540,7 @@ function openForm(t){
    <div class="calc"><span>عمولتي: <b class="num" id="fmine">—</b> <span id="fminecur"></span></span>
      <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="fman" style="width:20px;min-height:20px" ${C.isNum(e.mine)?'checked':''}> إدخال يدوي</label></div>
    <div class="f" id="fmanBox" style="margin-top:8px;${C.isNum(e.mine)?'':'display:none'}"><label>عمولتي (يدوي)</label><div class="numwrap"><input id="fminev" inputmode="decimal" value="${C.isNum(e.mine)?e.mine:''}"><button type="button" class="pm" data-pm="fminev" aria-label="تغيير الإشارة">±</button></div></div>
+   <div class="f" id="fmonBox" style="margin-top:8px;display:none"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fmon" style="width:20px;min-height:20px;flex:none" ${t&&(t.type===T.PC||t.type===T.PX)&&C.isNum(t.mine)&&!C.mineOn(t)?'':'checked'}> <span>تقييد عمولتي على الحساب <span class="sub">(ألغِها إذا العمولة داخلة في المبلغ)</span></span></label><div class="note" id="fmonTxt"></div></div>
    <div class="g2" style="margin-top:12px"><div class="f"><label>عمولة الصراف</label><div class="numwrap"><input id="fexc" inputmode="decimal" value="${e.exc??''}"><button type="button" class="pm" data-pm="fexc" aria-label="تغيير الإشارة">±</button></div></div>
    <div class="f"><label>عملة عمولة الصراف</label>${sel('fexcur',cur,e.excCur)}</div></div>
    <div class="f"><label>تحميل عمولة الصراف على العميل؟ <span class="sub">(الفارغ = لا)</span></label>${sel('fch',['نعم','لا'],e.charge)}</div>
@@ -658,6 +659,7 @@ function readForm(){
   if (pct!=null) o.pct = +(pct/100).toPrecision(12); else if (typeof e.pct==='string') o.pct = e.pct;
   if (exc!=null) o.exc = exc;
   if ($('fman').checked) { const m = pnum($('fminev').value); if (Number.isNaN(m)) return null; if (m!=null) o.mine = m; }
+  if ((o.type===T.PC || o.type===T.PX) && o.mine!=null) o.mineOn = $('fmon').checked ? 'نعم' : 'لا';
   const nt = $('fnote').value.trim(); if (nt) o.note = /^\d{1,15}$/.test(nt) ? Number(nt) : nt;
   return o;
 }
@@ -670,6 +672,10 @@ function upMine(){
   const o = readForm();
   $('fmine').textContent = o ? (C.mineVal(o)==null ? '—' : fmt(C.mineVal(o))) : 'رقم غير صحيح';
   $('fminecur').textContent = o ? sh(o.cur) : '';
+  const pay = o && (o.type===T.PC || o.type===T.PX) && o.mine!=null;
+  $('fmonBox').style.display = pay ? '' : 'none';
+  if (pay) { const add = C.mineOn(o) ? o.mine : 0, a = o.amt||0;
+    $('fmonTxt').textContent = o.type===T.PX ? `يتقيّد على ${o.ex||'الصراف'}: ${fmt(a+add)} ${sh(o.cur)}` : `ينقص من حساب ${o.client||'العميل'}: ${fmt(a-add)} ${sh(o.cur)}`; }
 }
 async function saveTx(){
   const o = readForm(); if (!o) return toast('تأكد من كتابة الأرقام بشكل صحيح');
