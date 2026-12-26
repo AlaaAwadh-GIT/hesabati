@@ -544,6 +544,7 @@ function openForm(t){
    <div class="g2" style="margin-top:12px"><div class="f"><label>عمولة الصراف</label><div class="numwrap"><input id="fexc" inputmode="decimal" value="${e.exc??''}"><button type="button" class="pm" data-pm="fexc" aria-label="تغيير الإشارة">±</button></div></div>
    <div class="f"><label>عملة عمولة الصراف</label>${sel('fexcur',cur,e.excCur)}</div></div>
    <div class="f"><label>تحميل عمولة الصراف على العميل؟ <span class="sub">(الفارغ = لا)</span></label>${sel('fch',['نعم','لا'],e.charge)}</div>
+   <div class="calc" id="fbal" style="display:none;margin-bottom:12px"></div>
    </div>
    <div class="f"><label>ملاحظات</label><input id="fnote" value="${esc(e.note??'')}"></div>
    <div class="acts"><button class="btn pri" id="fsave">حفظ</button><button class="btn" id="fcancel">إلغاء</button>${t?'<button class="btn dng" id="fdel">حذف</button>':''}</div>
@@ -580,6 +581,28 @@ function readFx(o){ // يرجّع نص الخطأ أو null
   return null;
 }
 const xSame = o => o.ref ? txs.find(t => isFx(t) && t._id!==editing._id && C.eq(String(t.ref??''), o.ref) && C.eq(t.ex||t.client||'', o.ex||o.client||'')) : null;
+// الأرصدة كما ستكون بعد حفظ العملية o (نفس حسابات التطبيق بالضبط)
+function balAfter(o){
+  const id = editing._id;
+  return C.overview(txs.filter(t => !id || t._id!==id).concat([{...o, seq: editing.seq || txs.reduce((a,t)=>Math.max(a,t.seq||0),4)+1}]), cfg);
+}
+function balLine(B, kind, name, curs){
+  const i = (kind==='c'?cfg.clients:cfg.exchangers).findIndex(n => n && C.eq(n, name)), row = (kind==='c'?B.clients:B.exch)[i];
+  if (!row) return '';
+  return [...new Set(curs)].map(c => { const k = cfg.currencies.findIndex(z=>C.eq(z,c)); if (k<0) return ''; const v = row[k].bal;
+    return `${esc(sh(c))} ` + (Math.abs(v)<0.005 ? 'صفر' : `${v>0?'لي':'عليّ'} <span class="num">${fmt(Math.abs(v))}</span>`); }).filter(Boolean).join(' · ');
+}
+// مربع «الرصيد بعد العملية» في التحويل والتسديد: سطر لكل طرف يتغيّر حسابه فعلاً
+function upBal(o){
+  const L = [];
+  if (o && o.cur && o.amt!=null) {
+    const tr = o.type===T.TR, B = balAfter(o), add = (kind, name, curs) => { const b = balLine(B, kind, name, curs); if (b) L.push(`<div>${esc(name)}: ${b}</div>`); };
+    if (o.client && (tr || o.type===T.PC)) add('c', o.client, [o.cur].concat(tr && o.exc && o.excCur && o.charge==='نعم' ? [o.excCur] : []));
+    if (o.ex && (tr || o.type===T.PX || C.exGets(o))) add('x', o.ex, [o.cur].concat(tr && o.exc && o.excCur ? [o.excCur] : []));
+  }
+  $('fbal').style.display = L.length ? 'block' : 'none';
+  $('fbal').innerHTML = L.length ? '<div><b>الرصيد بعد العملية</b></div>' + L.join('') : '';
+}
 function upFx(){
   const isC = xIsC();
   $('xexBox').style.display = isC?'none':''; $('xclBox').style.display = isC?'':'none'; $('xcostBox').style.display = isC && !xPers()?'':'none';
@@ -592,11 +615,8 @@ function upFx(){
   if (o.gain!=null) L.push(`ربحك من فرق السعر: <b class="num ${o.gain<0?'neg':'pos'}">${fmt(o.gain)}</b> ${esc(o.cur2)}`);
   if (m!=null && o.amt && o.amt2 && !err) { const x = C.fxConv(cfg, o.cur, o.cur2, o.rate, o.amt); if (Math.abs(x-o.amt2) > Math.max(0.02, x*0.005)) L.push(`<span class="neg">انتبه: حسب السعر المفروض يكون ${fmt(x)}</span>`); }
   if (!err) {
-    // الرصيد بعد الحفظ (نفس حسابات التطبيق بالضبط)
-    const id = editing._id, base = txs.filter(t => !id || t._id!==id).concat([{...o, seq: editing.seq || txs.reduce((a,t)=>Math.max(a,t.seq||0),4)+1}]);
-    const B = C.overview(base, cfg), i = (isC?cfg.clients:cfg.exchangers).findIndex(n => n && C.eq(n, isC?o.client:o.ex)), row = (isC?B.clients:B.exch)[i];
-    if (row) L.push('<b>الرصيد بعد العملية:</b> ' + [o.cur,o.cur2].map(c => { const k = cfg.currencies.findIndex(z=>C.eq(z,c)), v = k<0?0:row[k].bal;
-      return `${esc(sh(c))} ` + (Math.abs(v)<0.005 ? 'صفر' : `${v>0?'لي':'عليّ'} <span class="num">${fmt(Math.abs(v))}</span>`); }).join(' · '));
+    const b = balLine(balAfter(o), isC?'c':'x', isC?o.client:o.ex, [o.cur,o.cur2]);
+    if (b) L.push('<b>الرصيد بعد العملية:</b> ' + b);
   }
   if (xSame(o)) L.push(`<span class="neg">إشعار رقم ${esc(o.ref)} مسجّل من قبل لنفس الاسم</span>`);
   $('xinfo').innerHTML = L.length ? L.map(x=>`<div>${x}</div>`).join('') : '<span class="mut">اكتب المبلغ والسعر، والمبلغ المقابل ينحسب تلقائياً.</span>';
@@ -669,7 +689,7 @@ function upMine(){
   $('fxBox').style.display = $('xrefBox').style.display = fx?'':'none'; $('trBox').style.display = $('fcurBox').style.display = fx?'none':'';
   if (fx) return upFx();
   $('fexinBox').style.display = $('ftype').querySelector('.on').textContent===T.PC && $('fex').value ? '' : 'none';
-  const o = readForm();
+  const o = readForm(); upBal(o);
   $('fmine').textContent = o ? (C.mineVal(o)==null ? '—' : fmt(C.mineVal(o))) : 'رقم غير صحيح';
   $('fminecur').textContent = o ? sh(o.cur) : '';
   const pay = o && (o.type===T.PC || o.type===T.PX) && o.mine!=null;
