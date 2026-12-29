@@ -288,6 +288,7 @@ function render(){
 }
 
 function summary(C){
+  const D=computeSide(), dm=(D.monthly.find(m=>m.k===monthKey(today()))||{profit:0}).profit;
   const s=C.sum; s.monthNet = s.monthProfit - s.monthGeneral;
   const alerts = s.alerts.map(([t,n])=>`<div class="alert"><span>${t}</span><span class="pill ${n?"bad":"good"}">${n?n:"✓ صفر"}</span></div>`).join("");
   return `
@@ -304,6 +305,7 @@ function summary(C){
     <div class="stat"><div class="k">المباع</div><div class="v">${kg(s.sold)}</div></div>
     <div class="stat"><div class="k">المتبقي من المخزون الواصل</div><div class="v">${kg(s.stock)}</div><div class="note">اللي وصل بالشحنات وما انباع</div></div>
     <div class="stat"><div class="k">رصيد المستودع</div><div class="v ${s.whBal< -1e-9?"neg":""}">${kg(s.whBal)}</div><div class="note">بضاعة عندك ما انشحنت بعد</div></div>
+    <div class="stat item" data-tab="side"><div class="k">🤝 ربح المبيعات الجانبية</div><div class="v ${sgn(D.profit)}">${usd(D.profit)}</div><div class="note">هذا الشهر ${usd(dm)} · للعرض فقط، ما يدخل في صافي الربح</div></div>
   </div>
   <h2 style="margin-top:18px">تنبيهات <span class="m">يجب أن تكون كلها صفر</span></h2>
   <div class="card">${alerts}</div>
