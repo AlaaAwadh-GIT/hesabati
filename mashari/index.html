@@ -201,6 +201,14 @@ function honey() {
   Object.values(M).forEach(m => { m.net = m.profit - m.general; m.cash = m.cin - m.cout; });
   return M;
 }
+/* المبيعات الجانبية (من المستودع مباشرة): ربحها لوحده، نفس حساب computeSide في تطبيق العسل */
+function side() {
+  const st = Object.assign({ sar: 0.2667, kwd: 1.4084 }, one('honey', 'config', 'settings') || {}), M = {};
+  const rate = c => c === 'دولار أمريكي' ? 1 : c === 'ريال سعودي' ? st.sar : st.kwd;
+  docs('honey', 'direct').forEach(x => { if (!x.date) return; const k = x.date.slice(0, 7), q = num(x.qty) || 0;
+    M[k] = (M[k] || 0) + q * (num(x.price) || 0) * (num(x.rate) ?? rate(x.cur)) - q * (num(x.buy) || 0) - (num(x.extra) || 0); });
+  return M;
+}
 /* ---------- الصرافة: من حسابات التطبيق نفسه (core.js) ---------- */
 const SDEF = { currencies: ['ريال يمني', 'ريال سعودي', 'دولار أمريكي', 'دينار أردني'], clients: Array(20).fill(''), exchangers: Array(8).fill(''), openClients: Array.from({ length: 20 }, () => [0, 0, 0, 0]), openEx: Array.from({ length: 8 }, () => [0, 0, 0, 0]), personal: Array(20).fill(false), rates: [530, 3.81, 1, 0.709] };
 function sarafa(months) {
@@ -322,20 +330,21 @@ setInterval(() => { if (!document.hidden && started) livePrice(); }, 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && started) livePrice(); });
 gReset();
 function render() {
-  const H = honey(), E = expenses();
-  const allK = [...new Set([...Object.keys(H), ...Object.keys(E), ...docs('sarafa', 'tx').map(t => (t.date || '').slice(0, 7))])].filter(k => /^\d{4}-\d{2}$/.test(k) && +k.slice(0, 4) >= 2020);
+  const H = honey(), D = side(), E = expenses();
+  const allK = [...new Set([...Object.keys(H), ...Object.keys(D), ...Object.keys(E), ...docs('sarafa', 'tx').map(t => (t.date || '').slice(0, 7))])].filter(k => /^\d{4}-\d{2}$/.test(k) && +k.slice(0, 4) >= 2020);
   const years = [...new Set(allK.map(k => +k.slice(0, 4)).concat(+todayK().slice(0, 4)))].sort((a, b) => b - a);
   if (!years.includes(year)) year = years[0];
   const last = year < +todayK().slice(0, 4) ? 12 : +todayK().slice(5);
   const months = Array.from({ length: last }, (_, i) => year + '-' + pad(i + 1));
   const SR = sarafa(months);
   const rows = months.map(m => { const h = H[m] || {}, s = SR[m] || {};
-    return { m, hNet: h.net || 0, hIn: h.cin || 0, hOut: h.cout || 0, hCash: h.cash || 0, sNet: s.net || 0, exp: E[m] || 0, ye: s.mine || 0 }; })
-    .filter(r => r.hNet || r.hIn || r.hOut || r.sNet || r.exp || r.ye);
+    return { m, hNet: h.net || 0, hIn: h.cin || 0, hOut: h.cout || 0, hCash: h.cash || 0, side: D[m] || 0, sNet: s.net || 0, exp: E[m] || 0, ye: s.mine || 0 }; })
+    .filter(r => r.hNet || r.hIn || r.hOut || r.side || r.sNet || r.exp || r.ye);
   const T = rows.reduce((a, r) => { for (const k in r) if (k !== 'm') a[k] = (a[k] || 0) + r[k]; return a; }, {});
-  ['hNet', 'hIn', 'hOut', 'hCash', 'sNet', 'exp', 'ye'].forEach(k => T[k] = T[k] || 0);
+  ['hNet', 'hIn', 'hOut', 'hCash', 'side', 'sNet', 'exp', 'ye'].forEach(k => T[k] = T[k] || 0);
   const G = gold(), gy = G.L.filter(g => g.date.startsWith(year + '-')).reduce((a, g) => a + (g.type === 'sell' ? -g.usd : g.usd), 0);
-  const hLeft = T.hNet - T.exp, sLeft = T.sNet - T.ye, prof = T.hNet + T.sNet, draw = T.exp + T.ye, left = prof - draw;
+  const hasSide = rows.some(r => r.side), hAll = T.hNet + T.side; // الجانبي يظهر بس لو فيه مبيعات جانبية هذي السنة
+  const hLeft = hAll - T.exp, sLeft = T.sNet - T.ye, prof = hAll + T.sNet, draw = T.exp + T.ye, left = prof - draw;
   const has = a => docs(a, a === 'sarafa' ? 'tx' : a === 'honey' ? 'sales' : 'entries').length > 0;
   const missing = APPS.filter(a => !has(a)).map(a => ({ sarafa: 'الصرافة', honey: 'العسل', expenses: 'مصاريفي' })[a]);
   const say = (v, who) => v >= 0 ? `✓ سحبت أقل من ربح ${who}، وبقي لك ${'$' + f2(v)}.` : `⚠️ سحبت أكثر من ربح ${who} بـ ${'$' + f2(-v)}، يعني أخذت من رأس المال.`;
@@ -344,7 +353,8 @@ function render() {
   ${missing.length ? `<div class="note">ما لقيت بيانات ${missing.join(' و')} على هذا الجهاز${navigator.onLine ? '' : ' (بدون إنترنت الآن)'}. افتح ${missing.length > 1 ? 'التطبيقات' : 'التطبيق'} مرة وهو متصل بالإنترنت، وبعدها ترجع الأرقام هنا.</div>` : ''}
   <div class="cards">
    <div class="c"><h3><i style="background:var(--honey)"></i>العسل</h3>
-    <div class="r"><span>صافي الربح</span>${$u(T.hNet)}</div>
+    <div class="r"><span>${hasSide ? 'صافي ربح الشحنات' : 'صافي الربح'}</span>${$u(T.hNet)}</div>
+    ${hasSide ? `<div class="r"><span>ربح المبيعات الجانبية</span>${$u(T.side)}</div>` : ''}
     <div class="r"><span>سحبت لنفسي (مصاريفي)</span>${$u(T.exp)}</div>
     <div class="r tot"><span>الباقي</span>${$s(hLeft)}</div>
     <div class="say">${say(hLeft, 'العسل')}</div></div>
@@ -358,14 +368,14 @@ function render() {
     <div class="r"><span>السحب</span>${$u(draw)}</div>
     <div class="r tot"><span>الباقي</span>${$s(left)}</div>
     ${Math.abs(gy) > 0.5 ? `<div class="r"><span>${gy > 0 ? 'منه اشتريت ذهب' : 'بعت ذهب'}</span>${$u(Math.abs(gy))}</div>` : ''}
-    <div class="say">${prof > 0.5 || T.hNet || T.sNet ? (T.hNet >= T.sNet ? `العسل جاب ${prof > 0 ? Math.round(Math.max(T.hNet, 0) / Math.max(prof, 1) * 100) : 0}% من ربحك هذي السنة.` : `الصرافة جابت ${prof > 0 ? Math.round(Math.max(T.sNet, 0) / Math.max(prof, 1) * 100) : 0}% من ربحك هذي السنة.`) : 'ما فيه ربح مسجّل هذي السنة بعد.'}</div></div>
+    <div class="say">${prof > 0.5 || hAll || T.sNet ? (hAll >= T.sNet ? `العسل جاب ${prof > 0 ? Math.round(Math.max(hAll, 0) / Math.max(prof, 1) * 100) : 0}% من ربحك هذي السنة.` : `الصرافة جابت ${prof > 0 ? Math.round(Math.max(T.sNet, 0) / Math.max(prof, 1) * 100) : 0}% من ربحك هذي السنة.`) : 'ما فيه ربح مسجّل هذي السنة بعد.'}</div></div>
   </div>
 
   <h2>كل شهر</h2>
   <div class="tbl"><table>
-   <thead><tr><th>الشهر</th><th class="n">ربح العسل</th><th class="n">ربح الصرافة</th><th class="n">مصاريفي</th><th class="n">حوالاتي لليمن</th><th class="n">الباقي</th></tr></thead>
-   <tbody>${rows.length ? [...rows].reverse().map(r => `<tr><td>${mShort(r.m)}</td><td class="n">${$u(r.hNet)}</td><td class="n">${$u(r.sNet)}</td><td class="n">${$u(r.exp)}</td><td class="n">${$u(r.ye)}</td><td class="n">${$s(r.hNet + r.sNet - r.exp - r.ye)}</td></tr>`).join('') : `<tr><td colspan="6" class="m">ما فيه أرقام لسنة ${year}.</td></tr>`}</tbody>
-   ${rows.length ? `<tfoot><tr><td>المجموع</td><td class="n">${$u(T.hNet)}</td><td class="n">${$u(T.sNet)}</td><td class="n">${$u(T.exp)}</td><td class="n">${$u(T.ye)}</td><td class="n">${$s(left)}</td></tr></tfoot>` : ''}
+   <thead><tr><th>الشهر</th><th class="n">ربح العسل</th>${hasSide ? '<th class="n">العسل الجانبي</th>' : ''}<th class="n">ربح الصرافة</th><th class="n">مصاريفي</th><th class="n">حوالاتي لليمن</th><th class="n">الباقي</th></tr></thead>
+   <tbody>${rows.length ? [...rows].reverse().map(r => `<tr><td>${mShort(r.m)}</td><td class="n">${$u(r.hNet)}</td>${hasSide ? `<td class="n">${$u(r.side)}</td>` : ''}<td class="n">${$u(r.sNet)}</td><td class="n">${$u(r.exp)}</td><td class="n">${$u(r.ye)}</td><td class="n">${$s(r.hNet + r.side + r.sNet - r.exp - r.ye)}</td></tr>`).join('') : `<tr><td colspan="7" class="m">ما فيه أرقام لسنة ${year}.</td></tr>`}</tbody>
+   ${rows.length ? `<tfoot><tr><td>المجموع</td><td class="n">${$u(T.hNet)}</td>${hasSide ? `<td class="n">${$u(T.side)}</td>` : ''}<td class="n">${$u(T.sNet)}</td><td class="n">${$u(T.exp)}</td><td class="n">${$u(T.ye)}</td><td class="n">${$s(left)}</td></tr></tfoot>` : ''}
   </table></div>
 
   <p class="m">كل المبالغ بالدولار. ربح الصرافة وحوالاتك لليمن بأسعار الصرف المحفوظة في تطبيق الصرافة. مصاريفي بسعر صرف كل شهر. ${fresh ? 'الأرقام محدّثة من Google ✓' : pullErr ? 'ما قدرت أتصل بـ Google، الأرقام من هذا الجهاز.' : 'الأرقام من هذا الجهاز.'}</p>`;
