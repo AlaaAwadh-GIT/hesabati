@@ -426,8 +426,8 @@ function sideV(C){
       <div class="row m"><span>${kg(b.qty)} · ${usd(b.rev)}</span><span>ربحي ${usd(b.profit)}</span></div></div>`).join(""):emptyMsg("ينضاف التاجر هنا لحاله لما تسجل له أول بيع"));
   if (sideTab==="monthly") return head+(D.monthly.length?`<div class="tbl"><table>
       <tr><th>الشهر</th><th>الكمية</th><th>الإيراد</th><th>التكلفة</th><th>الربح</th><th>عدد المرات</th></tr>
-      ${D.monthly.map(m=>`<tr><td>${monthName(m.k)}</td><td>${kg(m.qty)}</td><td>${usd(m.rev)}</td><td>${usd(m.cost)}</td><td class="${sgn(m.profit)}"><b>${usd(m.profit)}</b></td><td>${m.n}</td></tr>`).join("")}
-      <tr class="tot"><td><b>المجموع</b></td><td><b>${kg(D.qty)}</b></td><td><b>${usd(D.rev)}</b></td><td><b>${usd(D.cost)}</b></td><td class="${sgn(D.profit)}"><b>${usd(D.profit)}</b></td><td><b>${D.sales.length}</b></td></tr></table></div>`:emptyMsg("لا توجد بيانات بعد"));
+      ${cut("mSide",D.monthly,3).map(m=>`<tr><td>${monthName(m.k)}</td><td>${kg(m.qty)}</td><td>${usd(m.rev)}</td><td>${usd(m.cost)}</td><td class="${sgn(m.profit)}"><b>${usd(m.profit)}</b></td><td>${m.n}</td></tr>`).join("")}
+      <tr class="tot"><td><b>المجموع</b></td><td><b>${kg(D.qty)}</b></td><td><b>${usd(D.rev)}</b></td><td><b>${usd(D.cost)}</b></td><td class="${sgn(D.profit)}"><b>${usd(D.profit)}</b></td><td><b>${D.sales.length}</b></td></tr></table></div>${monthsBtn("mSide",D.monthly.length)}`:emptyMsg("لا توجد بيانات بعد"));
   const m=D.monthly.find(x=>x.k===monthKey(today()))||{qty:0,profit:0};
   return head+`<div class="grid">
       <div class="stat hero"><div class="k">ربح المبيعات الجانبية</div><div class="v">${usd(D.profit)}</div><div class="note">لوحده — ما يدخل في الشهري ولا في ربح الشحنات</div></div>
@@ -545,6 +545,8 @@ async function traderStatement(t){
 /* يعرض أول n عناصر فقط، وزر لعرض الباقي */
 const moreBtn = (key, total, n) => total>n ? `<button class="btn ghost sm" style="width:100%;margin-top:8px" data-more="${key}">${more[key]?"عرض أقل ▲":`عرض الكل (${total}) ▼`}</button>` : "";
 const cut = (key, arr, n) => more[key] ? arr : arr.slice(0,n);
+/* الجداول الشهرية: آخر 3 أشهر، والمجموع دائماً لكل الأشهر */
+const monthsBtn = (key, total) => total>3 ? `<button class="btn ghost sm" style="width:100%;margin-top:8px" data-more="${key}">${more[key]?"عرض آخر 3 أشهر فقط ▲":`المزيد — كل الأشهر (${total}) ▼`}</button>` : "";
 function traderMonthly(t){
   const by=traderByMonth(t);
   const ks=Object.keys(by).filter(Boolean).sort().reverse();
@@ -564,13 +566,13 @@ function cashV(C){
   <p class="m">الربح هو اللي كسبته على الورق. الكاش هو الفلوس اللي دخلت وطلعت فعلاً. لو الربح أكبر من صافي الكاش، الفرق غالباً عند المحلات (لسه ما دفعوا) أو في بضاعة اشتريتها وما انباعت بعد.</p>
   <div class="tbl"><table>
     <tr><th>الشهر</th><th>صافي الربح</th><th>الكاش اللي دخلك</th><th>الكاش اللي طلع</th><th>صافي الكاش</th></tr>
-    ${ks.map(k=>{ const c=byK[k]||{cin:0,cout:0,net:0,inSale:0,inPay:0,buy:0,exp:0}, n=net[k]||0;
+    ${cut("mCash",ks,3).map(k=>{ const c=byK[k]||{cin:0,cout:0,net:0,inSale:0,inPay:0,buy:0,exp:0}, n=net[k]||0;
       return `<tr><td>${monthName(k)}</td><td class="${sgn(n)}">${usd(n)}</td>
       <td title="نقداً ${f(c.inSale)} + تحصيلات ${f(c.inPay)}">${usd(c.cin)}</td>
       <td title="عسل وشحن ${f(c.buy)} + مصروفات ${f(c.exp)}">${usd(c.cout)}</td>
       <td class="${sgn(c.net)}"><b>${usd(c.net)}</b></td></tr>`; }).join("")}
     ${(()=>{ const t=ks.reduce((a,k)=>{ const c=byK[k]; a.n+=net[k]||0; if(c){a.i+=c.cin;a.o+=c.cout;a.c+=c.net;} return a; },{n:0,i:0,o:0,c:0});
-      return `<tr class="tot"><td><b>المجموع</b></td><td class="${sgn(t.n)}"><b>${usd(t.n)}</b></td><td><b>${usd(t.i)}</b></td><td><b>${usd(t.o)}</b></td><td class="${sgn(t.c)}"><b>${usd(t.c)}</b></td></tr>`; })()}</table></div>
+      return `<tr class="tot"><td><b>المجموع</b></td><td class="${sgn(t.n)}"><b>${usd(t.n)}</b></td><td><b>${usd(t.i)}</b></td><td><b>${usd(t.o)}</b></td><td class="${sgn(t.c)}"><b>${usd(t.c)}</b></td></tr>`; })()}</table></div>${monthsBtn("mCash",ks.length)}
   <p class="m">الكاش اللي دخلك = مبيعات نقداً + تحصيلات من المحلات. الكاش اللي طلع = شراء العسل والشحن (بتاريخ الشحنة) + كل المصروفات.</p>`;
 }
 function monthlyV(C){
@@ -578,13 +580,13 @@ function monthlyV(C){
   if (!C.monthly.length) return `<h2>الشهري</h2>`+cashV(C);
   return `<h2>الأرباح الشهرية</h2><div class="tbl"><table>
     <tr><th>الشهر</th><th>الكمية</th><th>الإيراد</th><th>التكلفة</th><th>ربح المبيعات</th><th>مصروفات عامة</th><th>الصافي $</th><th>الصافي د.أ</th><th>النسبة</th></tr>
-    ${[...C.monthly].reverse().map(m=>`<tr><td>${monthName(m.k)}</td><td>${kg(m.qty)}</td><td>${usd(m.rev)}</td><td>${usd(m.cost)}</td>
+    ${cut("mProfit",[...C.monthly].reverse(),3).map(m=>`<tr><td>${monthName(m.k)}</td><td>${kg(m.qty)}</td><td>${usd(m.rev)}</td><td>${usd(m.cost)}</td>
       <td class="${sgn(m.profit)}">${usd(m.profit)}</td><td>${usd(m.general)}</td><td class="${sgn(m.net)}"><b>${usd(m.net)}</b></td>
       <td>${kwd(m.netK)}</td><td>${pct(m.margin)}</td></tr>`).join("")}
     ${(()=>{ const t=C.monthly.reduce((a,m)=>{ for (const k of ["qty","rev","cost","profit","general","net","netK","pRev"]) a[k]+=m[k]||0; return a; },{qty:0,rev:0,cost:0,profit:0,general:0,net:0,netK:0,pRev:0});
       return `<tr class="tot"><td><b>المجموع</b></td><td><b>${kg(t.qty)}</b></td><td><b>${usd(t.rev)}</b></td><td><b>${usd(t.cost)}</b></td>
       <td class="${sgn(t.profit)}"><b>${usd(t.profit)}</b></td><td><b>${usd(t.general)}</b></td><td class="${sgn(t.net)}"><b>${usd(t.net)}</b></td>
-      <td><b>${kwd(t.netK)}</b></td><td><b>${pct(t.pRev ? t.net/t.pRev : null)}</b></td></tr>`; })()}</table></div>${cashV(C)}`;
+      <td><b>${kwd(t.netK)}</b></td><td><b>${pct(t.pRev ? t.net/t.pRev : null)}</b></td></tr>`; })()}</table></div>${monthsBtn("mProfit",C.monthly.length)}${cashV(C)}`;
 }
 /* ---------- الجرد السنوي ---------- */
 /* حسابات الجرد حتى تاريخ D: المستودع، المخزن (المتبقي من الشحنات)، اللي لك عند التجار، الربح، والمقارنة بجرد السنة الماضية */
